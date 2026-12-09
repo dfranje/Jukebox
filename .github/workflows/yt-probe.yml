@@ -1,0 +1,35 @@
+name: Provjera podataka YouTube Musica
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "claude/**" ]
+    paths:
+      - ".github/scripts/yt-probe.js"
+      - ".github/scripts/exyu-names.txt"
+      - ".github/workflows/yt-probe.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Upiti
+        continue-on-error: true
+        run: |
+          mkdir -p out
+          NAMES="$(cat .github/scripts/exyu-names.txt)" timeout 600 node .github/scripts/yt-probe.js > out/yt-probe.txt 2>&1
+      - name: Objavi rezultat (release "yt-probe")
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete yt-probe --yes --cleanup-tag || true
+          gh release create yt-probe out/* --target "${GITHUB_SHA}" --prerelease --title "Provjera podataka YouTube Musica" --notes "Automatska dijagnostika."
