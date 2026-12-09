@@ -13,9 +13,11 @@ import hr.thestala.jukebox.core.radio.RadioBrowser
 import hr.thestala.jukebox.core.yt.YtMusic
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
@@ -50,14 +52,16 @@ class Repo(val yt: YtMusic, val radio: RadioBrowser, val store: Store) {
 
     fun clear() = cache.clear()
 
-    private val country get() = store.settings.value.chartCountry
+    /** Država čija se ljestvica učitava (za Hrvatsku i susjede YouTube nema ljestvicu -> Srbija). */
+    private val country get() = ExYu.chartSource(store.settings.value.chartCountry)
 
     // ---------------------------------------------------------------- YouTube Music
     suspend fun search(q: String): SearchResults = cached("search:${q.lowercase()}", 20 * MIN) { yt.search(q) }
 
     suspend fun topHits(): Pair<String, List<Track>> = cached("top:$country", 3 * HOUR) {
         val (title, tracks) = yt.topHits(country)
-        title to upgradeToSongs(tracks, 40)
+        val shown = if (country == ExYu.REGION_CHART) "Regija (ex-YU) · $title" else title
+        shown to upgradeToSongs(tracks, 40)
     }
 
     /**
@@ -110,6 +114,29 @@ class Repo(val yt: YtMusic, val radio: RadioBrowser, val store: Store) {
     suspend fun chartArtists(): List<ArtistItem> = cached("chartartists:$country", 6 * HOUR) {
         runCatching { yt.charts(country) }.getOrNull()?.sections?.flatMap { it.items }?.filterIsInstance<ArtistItem>()
             ?.distinctBy { it.browseId }.orEmpty()
+    }
+
+    private val imageTried = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Slike izvođača s popisa domaće scene: pretraga po imenu, uzima se samo
+     * rezultat s točno tim kanalom. Pamti se na boxu, pa se traži samo jednom.
+     */
+    suspend fun resolveArtistImages(list: List<CuratedArtist>) = withContext(Dispatchers.Default) {
+        val known = store.artistImages.value
+        val seen = store.artistsSeen.value
+        val sem = Semaphore(4)
+        list.filter { it.browseId !in known && imageTried.add(it.browseId) }.map { a ->
+            async {
+                seen[a.browseId]?.thumbnail?.let { return@async store.rememberArtistImage(a.browseId, it) }
+                val hit = sem.withPermit {
+                    runCatching { yt.searchArtists(a.query) }.getOrDefault(emptyList())
+                        .firstOrNull { it.browseId == a.browseId }?.thumbnail
+                }
+                if (hit != null) store.rememberArtistImage(a.browseId, hit) else imageTried.remove(a.browseId)
+            }
+        }.awaitAll()
+        Unit
     }
 
     suspend fun featuredPlaylists(): List<PlaylistItem> = cached("featuredpl", 12 * HOUR) {

@@ -99,6 +99,7 @@ class Store(private val dir: File, private val scope: CoroutineScope) {
     private val queueP = Persisted("queue", SavedQueue.serializer(), SavedQueue())
     private val versionsP = Persisted("song_versions", MapSerializer(String.serializer(), Track.serializer()), emptyMap())
     private val artistsP = Persisted("artists_seen", MapSerializer(String.serializer(), SeenArtist.serializer()), emptyMap())
+    private val artistImagesP = Persisted("artist_images", MapSerializer(String.serializer(), String.serializer()), emptyMap())
     private val recentAlbumsP = Persisted("recent_albums", ListSerializer(hr.thestala.jukebox.core.model.AlbumItem.serializer()), emptyList())
 
     val favorites: StateFlow<List<Track>> get() = favoritesP.flow
@@ -109,6 +110,8 @@ class Store(private val dir: File, private val scope: CoroutineScope) {
     val savedQueue: StateFlow<SavedQueue> get() = queueP.flow
     val songVersions: StateFlow<Map<String, Track>> get() = versionsP.flow
     val artistsSeen: StateFlow<Map<String, SeenArtist>> get() = artistsP.flow
+    /** browseId izvođača -> slika (za izvođače s popisa domaće scene) */
+    val artistImages: StateFlow<Map<String, String>> get() = artistImagesP.flow
     val recentAlbums: StateFlow<List<hr.thestala.jukebox.core.model.AlbumItem>> get() = recentAlbumsP.flow
 
     // ---------------------------------------------------------------- favoriti
@@ -181,6 +184,8 @@ class Store(private val dir: File, private val scope: CoroutineScope) {
     fun rememberArtist(browseId: String, name: String, thumbnail: String?) = artistsP.flow.update { m ->
         m + (browseId to SeenArtist(browseId, name, thumbnail ?: m[browseId]?.thumbnail, System.currentTimeMillis()))
     }
+
+    fun rememberArtistImage(browseId: String, url: String) = artistImagesP.flow.update { it + (browseId to url) }
 
     fun rememberAlbum(a: hr.thestala.jukebox.core.model.AlbumItem) = recentAlbumsP.flow.update { list ->
         (listOf(a) + list.filterNot { it.browseId == a.browseId }).take(30)

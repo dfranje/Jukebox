@@ -104,8 +104,21 @@ class YtMusic(val api: InnerTube) {
         return songSection?.tracks ?: page.allTracks
     }
 
-    suspend fun charts(country: String?): BrowsePage =
-        YtParser.parsePage(api.browse("FEmusic_charts", formCountry = country))
+    /**
+     * Ljestvice za državu. Za države bez ljestvice (npr. HR) YouTube tiho vrati
+     * globalnu — tada se baca greška, da se umjesto Indije i Latinske Amerike
+     * ne prikaže "popularno u Hrvatskoj".
+     */
+    suspend fun charts(country: String): BrowsePage {
+        val raw = api.browse("FEmusic_charts", formCountry = country)
+        if (country != "ZZ") {
+            val selected = YtParser.chartCountry(raw)
+            if (selected != null && selected.equals("Global", ignoreCase = true)) {
+                throw java.io.IOException("YouTube nema ljestvicu za $country")
+            }
+        }
+        return YtParser.parsePage(raw)
+    }
 
     suspend fun newReleases(): BrowsePage = browse("FEmusic_new_releases_albums")
 

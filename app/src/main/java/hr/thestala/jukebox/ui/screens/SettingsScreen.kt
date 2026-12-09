@@ -62,9 +62,9 @@ fun SettingsScreen(state: AppState) {
             }
         }
         item {
-            SettingCard("Top hitovi — država", "Ljestvica koja se prikazuje na početnom ekranu i u Top hitovima.") {
-                for ((code, label) in listOf("HR" to "Hrvatska", "ZZ" to "Svijet", "US" to "SAD", "GB" to "UK", "DE" to "Njemačka", "RS" to "Srbija", "BA" to "BiH", "SI" to "Slovenija")) {
-                    Chip(label, settings.chartCountry == code) { store.updateSettings { it.copy(chartCountry = code) } }
+            SettingCard("Top hitovi — ljestvica", "Prikazuje se na početnom ekranu i u Top hitovima. YouTube nema ljestvicu za Hrvatsku, pa \"Regija\" koristi ljestvicu Srbije.") {
+                for ((code, label) in hr.thestala.jukebox.data.ExYu.CHART_CHOICES) {
+                    Chip(label, hr.thestala.jukebox.data.ExYu.isChartSelected(settings.chartCountry, code)) { store.updateSettings { it.copy(chartCountry = code) } }
                 }
             }
         }

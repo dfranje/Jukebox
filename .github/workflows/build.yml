@@ -84,6 +84,7 @@ jobs:
         run: |
           ls -la out shots || true
           gh release delete jukebox-latest --yes --cleanup-tag || true
+          gh release delete yt-test --yes --cleanup-tag || true   # stari dijagnostički test playera
           files="out/jukebox.apk"
           for f in shots/*; do [ -f "$f" ] && files="$files $f"; done
           gh release create jukebox-latest $files \

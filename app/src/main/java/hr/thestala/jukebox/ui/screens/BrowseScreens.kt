@@ -30,6 +30,8 @@ import hr.thestala.jukebox.core.model.AlbumItem
 import hr.thestala.jukebox.core.model.ArtistItem
 import hr.thestala.jukebox.core.model.BrowsePage
 import hr.thestala.jukebox.core.model.PlaylistItem
+import hr.thestala.jukebox.data.CuratedGroup
+import hr.thestala.jukebox.data.ExYu
 import hr.thestala.jukebox.ui.AppState
 import hr.thestala.jukebox.ui.Genres
 import hr.thestala.jukebox.ui.Screen
@@ -89,6 +91,10 @@ fun GenreScreen(state: AppState, key: String) {
                 PillButton("Pusti žanr", Icons.Rounded.PlayArrow, primary = true) { playGenre(false) }
             }
         }
+        for (gk in g.exYu) {
+            val grp = ExYu.group(gk) ?: continue
+            item(key = "exyu-$gk") { CuratedArtistsBlock(state, grp) }
+        }
         loaded(page, empty = { it.isEmpty() }) { sections(state, it) }
         item { Spacer(Modifier.height(24.dp)) }
     }
@@ -103,7 +109,8 @@ fun ArtistsScreen(state: AppState) {
     val seen by state.c.store.artistsSeen.collectAsState()
     val recent = seen.values.sortedByDescending { it.lastSeen }.take(COLS * 2)
         .map { ArtistItem(it.browseId, it.name, it.thumbnail) }
-    val popular = load("chart-artists") {
+    val chartCountry = ExYu.chartSource(state.c.store.settings.collectAsState().value.chartCountry)
+    val popular = load("chart-artists", chartCountry) {
         repo.chartArtists().ifEmpty {
             // rezerva: izvođači s top liste
             repo.topHits().second.flatMap { it.artists }
@@ -139,12 +146,31 @@ fun ArtistsScreen(state: AppState) {
                 CardGrid(recent) { a, m -> ItemCard(state, a, m) }
             }
         }
-        item { Text("Popularni izvođači", style = ts(27.sp, FontWeight.Bold), modifier = Modifier.padding(top = 22.dp, bottom = 12.dp)) }
+        for (g in ExYu.groups) {
+            item(key = "exyu-${g.key}") { CuratedArtistsBlock(state, g) }
+        }
+        item {
+            Text("Trenutno popularno u regiji", style = ts(27.sp, FontWeight.Bold), modifier = Modifier.padding(top = 22.dp))
+            Text(
+                "YouTube ljestvica za Srbiju — za Hrvatsku YouTube nema ljestvicu",
+                style = ts(16.sp, FontWeight.Medium, JB.Text2),
+                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+            )
+        }
         item {
             Loaded(popular, empty = { it.isEmpty() }) { list -> CardGrid(list.take(COLS * 4)) { a, m -> ItemCard(state, a, m) } }
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/** Skupina izvođača domaće scene (vidi data/ExYu); slike se dohvaćaju jednom i pamte. */
+@Composable
+fun CuratedArtistsBlock(state: AppState, g: CuratedGroup) {
+    val images by state.c.store.artistImages.collectAsState()
+    LaunchedEffect(g.key) { state.c.repo.resolveArtistImages(g.artists) }
+    Text(g.title, style = ts(27.sp, FontWeight.Bold), modifier = Modifier.padding(top = 22.dp, bottom = 12.dp))
+    CardGrid(g.artists.map { ArtistItem(it.browseId, it.name, images[it.browseId]) }) { a, m -> ItemCard(state, a, m) }
 }
 
 @Composable
@@ -266,13 +292,11 @@ fun CollectionScreen(state: AppState, browseId: String, title: String, isAlbum: 
 // =====================================================================
 // TOP HITOVI
 // =====================================================================
-private val CHART_COUNTRIES = listOf("HR" to "Hrvatska", "ZZ" to "Svijet", "US" to "SAD", "GB" to "UK", "DE" to "Njemačka", "RS" to "Srbija", "BA" to "BiH", "SI" to "Slovenija")
-
 @Composable
 fun TopHitsScreen(state: AppState) {
     val repo = state.c.repo
     val settings by state.c.store.settings.collectAsState()
-    val top = load("tophits", settings.chartCountry) { repo.topHits() }
+    val top = load("tophits", ExYu.chartSource(settings.chartCountry)) { repo.topHits() }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             PageTitle(state, "Top hitovi", top.value?.first) {
@@ -281,8 +305,8 @@ fun TopHitsScreen(state: AppState) {
         }
         item {
             Row(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for ((code, label) in CHART_COUNTRIES) {
-                    Chip(label, settings.chartCountry == code) {
+                for ((code, label) in ExYu.CHART_CHOICES) {
+                    Chip(label, ExYu.isChartSelected(settings.chartCountry, code)) {
                         state.c.store.updateSettings { it.copy(chartCountry = code) }
                     }
                 }

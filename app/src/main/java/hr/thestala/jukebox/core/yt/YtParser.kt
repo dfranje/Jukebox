@@ -411,4 +411,8 @@ object YtParser {
         }
 
     fun visitorData(root: JsonElement?): String? = root["responseContext"]["visitorData"].str()
+
+    /** Naziv države koju je stranica ljestvica stvarno prikazala ("Serbia", "Global" …). */
+    fun chartCountry(root: JsonElement?): String? =
+        root.findFirst("musicSortFilterButtonRenderer")?.get("title")?.text()?.takeIf { it.isNotBlank() }
 }

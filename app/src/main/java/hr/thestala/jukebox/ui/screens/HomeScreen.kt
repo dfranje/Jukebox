@@ -53,7 +53,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeScreen(state: AppState) {
     val repo = state.c.repo
-    val top = load("home-top") { repo.topHits() }
+    val chart = hr.thestala.jukebox.data.ExYu.chartSource(state.c.store.settings.collectAsState().value.chartCountry)
+    val top = load("home-top", chart) { repo.topHits() }
     val history by state.c.store.history.collectAsState()
     val radio by state.c.store.radio.collectAsState()
     val recent = history.values.sortedByDescending { it.lastPlayed }.map { it.track }.take(COLS)
