@@ -1,6 +1,7 @@
 package hr.thestala.jukebox.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,6 +27,8 @@ sealed interface Screen {
     data class LocalPlaylist(val id: Long) : Screen
     data class RadioList(val key: String, val title: String) : Screen
     data object RadioCountries : Screen
+    data object Bluetooth : Screen
+    data object Apps : Screen
 }
 
 enum class SearchMode { MUSIC, RADIO }
@@ -33,8 +36,14 @@ enum class SearchMode { MUSIC, RADIO }
 /** Zahtjev za upis teksta preko ekranske tipkovnice (npr. naziv playliste). */
 data class TextRequest(val title: String, val initial: String = "", val onDone: (String) -> Unit)
 
-/** Pitanje "jesi siguran?" prije brisanja. */
-data class ConfirmRequest(val title: String, val text: String, val action: String, val onConfirm: () -> Unit)
+/** Pitanje "jesi siguran?" prije brisanja ili dodavanja više pjesama ([danger] = crveni gumb). */
+data class ConfirmRequest(
+    val title: String,
+    val text: String,
+    val action: String,
+    val danger: Boolean = true,
+    val onConfirm: () -> Unit,
+)
 
 class AppState(val c: AppContainer) {
     val stack = mutableStateListOf<Screen>(Screen.Home)
@@ -84,6 +93,14 @@ class AppState(val c: AppContainer) {
             stack.add(Screen.Search)
         }
     }
+
+    // ---------------------------------------------------------------- sustav (postavlja MainActivity)
+    /** Zatraži Android dozvole; callback dobiva jesu li sve odobrene. */
+    var requestPermissions: ((Array<String>, (Boolean) -> Unit) -> Unit)? = null
+    /** Sistemski dijalog "postavi kao početni zaslon" (bez roota). */
+    var requestHomeRole: (() -> Unit)? = null
+    /** Povećava se pri svakom povratku u aplikaciju — ekrani ponovno čitaju stanje sustava. */
+    var systemTick by mutableIntStateOf(0)
 
     /** Dijagnostika: YouTube player vidljiv u kutu ekrana (inače je skriven iza sučelja). */
     var showPlayer by mutableStateOf(false)

@@ -43,10 +43,33 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk out/jukebox.apk
           ls -la out
 
+      # Sve povlaštene ovlasti iz manifesta moraju biti na popisu privapp-permissions,
+      # inače se box s Jukeboxom kao priv-app aplikacijom ne bi pokrenuo.
+      - name: Provjera popisa povlaštenih ovlasti
+        run: |
+          set -e
+          xml=.github/magisk/system/etc/permissions/privapp-permissions-hr.thestala.jukebox.xml
+          perms=$(grep -B2 'ProtectedPermissions' app/src/main/AndroidManifest.xml | grep -o 'android.permission.[A-Z_]*' | sort -u)
+          echo "povlaštene ovlasti: $perms"
+          for p in $perms; do
+            grep -q "\"$p\"" "$xml" || { echo "::error::$p nije u $xml"; exit 1; }
+            grep -q "\"$p\"" app/src/main/java/hr/thestala/jukebox/system/SystemTools.kt || { echo "::error::$p nije u SystemTools.PRIVILEGED_PERMISSIONS"; exit 1; }
+          done
+
+      - name: Magisk modul (sistemska instalacija)
+        run: |
+          rm -rf build-magisk && cp -r .github/magisk build-magisk
+          mkdir -p build-magisk/system/priv-app/Jukebox
+          cp out/jukebox.apk build-magisk/system/priv-app/Jukebox/Jukebox.apk
+          (cd build-magisk && zip -qr ../out/jukebox-magisk.zip .)
+          unzip -l out/jukebox-magisk.zip
+
       - uses: actions/upload-artifact@v4
         with:
           name: jukebox-apk
-          path: out/jukebox.apk
+          path: |
+            out/jukebox.apk
+            out/jukebox-magisk.zip
 
   screenshots:
     needs: build
@@ -86,6 +109,7 @@ jobs:
           gh release delete jukebox-latest --yes --cleanup-tag || true
           gh release delete yt-test --yes --cleanup-tag || true   # stari dijagnostički test playera
           files="out/jukebox.apk"
+          [ -f out/jukebox-magisk.zip ] && files="$files out/jukebox-magisk.zip"
           for f in shots/*; do [ -f "$f" ] && files="$files $f"; done
           gh release create jukebox-latest $files \
             --target "${GITHUB_SHA}" \

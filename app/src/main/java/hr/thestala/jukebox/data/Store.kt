@@ -38,6 +38,15 @@ data class AppSettings(
      * koji se predstavlja kao youtube.com (greška 152), pa se to ne smije koristiti.
      */
     val playerOrigin: String = "",
+    /** Bluetooth pojačalo (MAC adresa i naziv); prazno = nije odabrano */
+    val btAmpAddress: String = "",
+    val btAmpName: String = "",
+    /** kad veza s pojačalom padne, spajaj se ponovno */
+    val btAutoReconnect: Boolean = true,
+    /** dok pojačalo nije spojeno, glazba stoji (nastavlja se kad se spoji) */
+    val btPauseOnDisconnect: Boolean = true,
+    /** pitanje "postavi kao početni zaslon" već je postavljeno */
+    val homeAsked: Boolean = false,
 )
 
 @Serializable

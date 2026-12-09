@@ -52,26 +52,58 @@ fun <T> load(vararg keys: Any?, block: suspend () -> T): Loader<T> {
 // ---------------------------------------------------------------- zajedničke radnje
 
 /** Dodir na pjesmu = dodaj u red (ako ništa ne svira, kreće odmah). */
+/** Dodir na pjesmu uvijek otvara dijalog (Dodaj u red / Pusti sljedeće / Pusti odmah …) — ništa se ne dodaje slučajnim dodirom. */
 fun AppState.tapTrack(t: Track) {
-    toast(c.player.enqueue(t))
+    trackDialog = t
 }
 
+private fun pjesama(n: Int) = when {
+    n % 10 == 1 && n % 100 != 11 -> "$n pjesma"
+    n % 10 in 2..4 && n % 100 !in 12..14 -> "$n pjesme"
+    else -> "$n pjesama"
+}
+
+/** "Pusti sve": ako nešto već svira, prvo pita (trenutna pjesma se prekida). */
 fun AppState.playAll(tracks: List<Track>, shuffle: Boolean = false) {
     if (tracks.isEmpty()) {
         toast("Nema pjesama")
         return
     }
-    c.player.playAll(tracks, shuffle)
-    toast(if (shuffle) "Pušteno izmiješano (${tracks.size})" else "Pušteno: ${tracks.size} pjesama")
+    val go = {
+        c.player.playAll(tracks, shuffle)
+        toast(if (shuffle) "Pušteno izmiješano: ${pjesama(tracks.size)}" else "Pušteno: ${pjesama(tracks.size)}")
+    }
+    val s = c.player.state.value
+    if (s.isPlaying || s.current != null) {
+        confirm(
+            ConfirmRequest(
+                title = if (shuffle) "Pustiti izmiješano?" else "Pustiti odmah?",
+                text = "${pjesama(tracks.size)} kreće odmah, trenutna pjesma se prekida. Pjesme koje su već u redu ostaju iza njih.",
+                action = "Pusti",
+                danger = false,
+                onConfirm = go,
+            ),
+        )
+    } else go()
 }
 
+/** Skupno dodavanje u red uvijek traži potvrdu. */
 fun AppState.enqueueAll(tracks: List<Track>) {
     if (tracks.isEmpty()) {
         toast("Nema pjesama")
         return
     }
-    c.player.enqueueAll(tracks)
-    toast("Dodano u red: ${tracks.size}")
+    confirm(
+        ConfirmRequest(
+            title = "Dodati u red?",
+            text = "${pjesama(tracks.size)} dodaje se na kraj reda \"Sljedeće\".",
+            action = "Dodaj u red",
+            danger = false,
+        ) {
+            c.player.enqueueAll(tracks)
+            toast("Dodano u red: ${pjesama(tracks.size)}")
+        },
+    )
 }
 
 fun AppState.openArtist(name: String, browseId: String?) {

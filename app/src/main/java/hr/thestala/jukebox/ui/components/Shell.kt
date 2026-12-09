@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import hr.thestala.jukebox.R
 import hr.thestala.jukebox.player.PlaybackManager
+import hr.thestala.jukebox.system.BtAmp
+import hr.thestala.jukebox.ui.screens.btColor
+import hr.thestala.jukebox.ui.screens.btIcon
 import hr.thestala.jukebox.ui.AppState
 import hr.thestala.jukebox.ui.ConfirmRequest
 import hr.thestala.jukebox.ui.Screen
@@ -86,6 +89,7 @@ fun TopBar(state: AppState) {
         }
         SearchPill(state, Modifier.width(847.dp).height(72.dp))
         Spacer(Modifier.weight(1f))
+        BtIndicator(state)
         Clock()
         Spacer(Modifier.width(26.dp))
         Box(Modifier.width(1.dp).height(58.dp).background(JB.Line))
@@ -102,6 +106,24 @@ fun TopBar(state: AppState) {
         }
         Spacer(Modifier.width(16.dp))
     }
+}
+
+/** Stanje Bluetooth pojačala u gornjoj traci (samo kad je pojačalo odabrano). */
+@Composable
+private fun BtIndicator(state: AppState) {
+    val st by state.c.bt.status.collectAsState()
+    if (!st.available || st.link == BtAmp.Link.NOT_SET) return
+    Box(
+        Modifier
+            .size(60.dp)
+            .clip(CircleShape)
+            .background(btColor(st.link).copy(alpha = 0.14f))
+            .tap { state.open(Screen.Bluetooth) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(btIcon(st.link), null, tint = btColor(st.link), modifier = Modifier.size(32.dp))
+    }
+    Spacer(Modifier.width(22.dp))
 }
 
 @Composable

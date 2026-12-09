@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -133,15 +134,18 @@ fun TrackDialog(state: AppState, track: Track) {
                 if (!pickPlaylist) {
                     val isFav = favs.any { it.videoId == track.videoId }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        PillButton("Pusti odmah", Icons.Rounded.PlayArrow, Modifier.weight(1f), primary = true, height = 64.dp) {
-                            state.c.player.playNow(track); close()
-                        }
-                        PillButton("Dodaj u red", Icons.AutoMirrored.Rounded.QueueMusic, Modifier.weight(1f), height = 64.dp) {
+                        PillButton("Dodaj u red", Icons.AutoMirrored.Rounded.QueueMusic, Modifier.weight(1f), primary = true, height = 72.dp) {
                             state.toast(state.c.player.enqueue(track)); close()
+                        }
+                        PillButton("Pusti sljedeće", Icons.Rounded.SkipNext, Modifier.weight(1f), height = 72.dp) {
+                            state.toast(state.c.player.playNext(track)); close()
                         }
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        PillButton("Pusti odmah", Icons.Rounded.PlayArrow, Modifier.weight(1f), height = 64.dp) {
+                            state.c.player.playNow(track); close()
+                        }
                         PillButton(
                             if (isFav) "Makni iz favorita" else "Dodaj u favorite",
                             if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -151,24 +155,22 @@ fun TrackDialog(state: AppState, track: Track) {
                             store.toggleFavorite(track)
                             state.toast(if (isFav) "Maknuto iz favorita" else "Dodano u favorite")
                         }
-                        PillButton("Dodaj u playlistu", Icons.AutoMirrored.Rounded.PlaylistAdd, Modifier.weight(1f), height = 64.dp) {
-                            pickPlaylist = true
-                        }
                     }
+                    Spacer(Modifier.height(16.dp))
                     val artist = track.artists.firstOrNull()
                     val album = track.album?.takeIf { it.browseId != null }
-                    if (artist != null || album != null) {
-                        Spacer(Modifier.height(16.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            if (artist != null) {
-                                PillButton("Izvođač: ${artist.name}", Icons.Rounded.Person, Modifier.weight(1f), height = 64.dp) {
-                                    close(); state.open(Screen.Artist(artist.browseId, artist.name))
-                                }
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        PillButton("Playlista", Icons.AutoMirrored.Rounded.PlaylistAdd, Modifier.weight(1f), height = 64.dp) {
+                            pickPlaylist = true
+                        }
+                        if (artist != null) {
+                            PillButton("Izvođač", Icons.Rounded.Person, Modifier.weight(1f), height = 64.dp) {
+                                close(); state.open(Screen.Artist(artist.browseId, artist.name))
                             }
-                            if (album != null) {
-                                PillButton("Album", Icons.Rounded.Album, Modifier.weight(1f), height = 64.dp) {
-                                    close(); state.open(Screen.Album(album.browseId!!, album.name))
-                                }
+                        }
+                        if (album != null) {
+                            PillButton("Album", Icons.Rounded.Album, Modifier.weight(1f), height = 64.dp) {
+                                close(); state.open(Screen.Album(album.browseId!!, album.name))
                             }
                         }
                     }
@@ -265,7 +267,7 @@ fun ConfirmDialog(state: AppState, req: ConfirmRequest) {
                 Spacer(Modifier.height(28.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     PillButton("Odustani", null, Modifier.weight(1f), height = 62.dp, onClick = close)
-                    PillButton(req.action, null, Modifier.weight(1f), danger = true, height = 62.dp) {
+                    PillButton(req.action, null, Modifier.weight(1f), primary = !req.danger, danger = req.danger, height = 62.dp) {
                         close()
                         req.onConfirm()
                     }

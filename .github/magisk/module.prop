@@ -1,0 +1,6 @@
+id=jukebox-system
+name=Jukebox (sistemska aplikacija)
+version=1.0
+versionCode=1
+author=Jukebox
+description=Jukebox kao povlaštena sistemska aplikacija (Bluetooth pojačalo, početni zaslon).

@@ -22,6 +22,9 @@ shot() {
 }
 tap() { adb shell input tap "$1" "$2"; }
 
+# prvo pokretanje: pitanje "Jukebox kao početni zaslon?" -> snimi pa zatvori (Natrag)
+shot 00-pitanje-pocetni-zaslon
+adb shell input keyevent 4; sleep 2
 shot 01-pocetna
 
 # bočni izbornik (x=146): Žanrovi, Izvođači, Albumi, Playliste, Top hitovi, Favoriti, Radio
@@ -36,7 +39,9 @@ tap 1858 71; sleep 3; shot 05-postavke
 
 # natrag na početnu i pusti prvi top hit
 tap 146 222; sleep 6
-tap 405 800; sleep 35; shot 06-svira
+# dodir na pjesmu otvara dijalog; "Dodaj u red" (ništa ne svira -> kreće odmah)
+tap 405 800; sleep 3; shot 06a-dijalog-dodaj
+tap 754 537; sleep 35; shot 06-svira
 tap 300 1015; sleep 4; shot 08-sada-svira
 
 # tražilica: upiši "adele" ekranskom tipkovnicom i traži
@@ -44,19 +49,27 @@ tap 999 71; sleep 3
 for xy in "289 850" "533 850" "533 762" "1264 850" "533 762"; do tap $xy; sleep 0.4; done
 sleep 1; shot 09-tipkovnica
 tap 1534 1024; sleep 10; shot 10-rezultati
-# prva pjesma iz rezultata: izbornik ⋮ -> "Pusti odmah"
+# prva pjesma iz rezultata: dijalog -> "Dodaj u red" (već svira -> ide u red "Sljedeće")
 tap 1507 720; sleep 3; shot 10b-izbornik
-tap 754 536; sleep 25; shot 10c-svira-iz-pretrage
+tap 754 537; sleep 5; shot 10c-dodano-u-red
 
 # radio: Hrvatska -> prva stanica
 tap 146 768; sleep 4; shot 11-radio
 tap 380 363; sleep 10; shot 12-radio-hrvatska
 tap 405 336; sleep 15; shot 13-radio-svira
 
+# Bluetooth pojačalo i ostale aplikacije (launcher)
+adb shell am start -n $PKG/.MainActivity --es debug_screen bluetooth; sleep 5; shot 15-bluetooth
+adb shell am start -n $PKG/.MainActivity --es debug_screen apps; sleep 8; shot 16-aplikacije
+adb shell am start -n $PKG/.MainActivity --es debug_screen settings; sleep 4; shot 17-postavke
+# tipka Home: Jukebox je kandidat za početni zaslon
+adb shell cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.HOME > "$OUT/home-kandidati.txt" 2>&1 || true
+
 # provjera playera videom za koji se zna da dopušta ugradnju ("Me at the zoo")
 adb shell am start -n $PKG/.MainActivity --es debug_play jNQXAC9IVRw; sleep 20; shot 14-test-video
 
 adb logcat -d -v time > "$OUT/logcat.txt" || true
 adb logcat -d -v time -s JukeboxYT:V > "$OUT/player.txt" || true
+adb logcat -d -v time -s JukeboxBT:V JukeboxRoot:V > "$OUT/bluetooth.txt" || true
 adb logcat -d -v time '*:E' | grep -iE "jukebox|AndroidRuntime|FATAL" > "$OUT/greske.txt" || true
 exit 0

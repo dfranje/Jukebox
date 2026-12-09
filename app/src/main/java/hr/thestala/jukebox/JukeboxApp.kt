@@ -11,6 +11,7 @@ import hr.thestala.jukebox.core.yt.YtMusic
 import hr.thestala.jukebox.data.Repo
 import hr.thestala.jukebox.data.Store
 import hr.thestala.jukebox.player.PlaybackManager
+import hr.thestala.jukebox.system.BtAmp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,4 +55,5 @@ class AppContainer(app: Application) {
     val radioApi = RadioBrowser(http)
     val repo = Repo(yt, radioApi, store)
     val player = PlaybackManager(app, appScope, yt, radioApi, store)
+    val bt = BtAmp(app, appScope, store, player).also { it.start() }
 }

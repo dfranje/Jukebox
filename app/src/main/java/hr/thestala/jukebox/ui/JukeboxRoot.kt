@@ -23,8 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import hr.thestala.jukebox.system.SystemTools
 import hr.thestala.jukebox.ui.components.ConfirmDialog
 import hr.thestala.jukebox.ui.components.JukeboxKeyboard
 import hr.thestala.jukebox.ui.components.PlayerBar
@@ -35,6 +37,9 @@ import hr.thestala.jukebox.ui.components.ToastHost
 import hr.thestala.jukebox.ui.components.TopBar
 import hr.thestala.jukebox.ui.components.TrackDialog
 import hr.thestala.jukebox.ui.screens.AlbumsScreen
+import hr.thestala.jukebox.ui.screens.AppsScreen
+import hr.thestala.jukebox.ui.screens.BluetoothScreen
+import hr.thestala.jukebox.ui.screens.makeHome
 import hr.thestala.jukebox.ui.screens.ArtistScreen
 import hr.thestala.jukebox.ui.screens.ArtistsScreen
 import hr.thestala.jukebox.ui.screens.CollectionScreen
@@ -52,6 +57,7 @@ import hr.thestala.jukebox.ui.screens.SearchScreen
 import hr.thestala.jukebox.ui.screens.SettingsScreen
 import hr.thestala.jukebox.ui.screens.TopHitsScreen
 import hr.thestala.jukebox.ui.theme.JB
+import kotlinx.coroutines.delay
 
 /**
  * Raspored s dizajna (1672 × 941 dizajn-piksela):
@@ -64,6 +70,25 @@ fun JukeboxRoot(state: AppState) {
     // poruke playera (npr. "Pjesma nije dostupna, svira druga verzija")
     LaunchedEffect(Unit) {
         state.c.player.messages.collect { state.toast(it) }
+    }
+
+    // Prvo pokretanje: ponudi da Jukebox postane početni zaslon boxa (pita se samo jednom).
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) {
+        delay(2_500)
+        val store = state.c.store
+        if (!store.settings.value.homeAsked && !SystemTools.isDefaultHome(ctx)) {
+            store.updateSettings { it.copy(homeAsked = true) }
+            state.confirm(
+                ConfirmRequest(
+                    "Jukebox kao početni zaslon?",
+                    "Box će se nakon uključivanja odmah otvoriti u Jukeboxu, a tipka Home uvijek vraća u Jukebox. " +
+                        "Ostale aplikacije i Android postavke su u Postavke → Početni zaslon.",
+                    "Postavi",
+                    danger = false,
+                ) { state.makeHome(ctx) },
+            )
+        }
     }
 
     val holder = rememberSaveableStateHolder()
@@ -156,5 +181,7 @@ private fun ScreenContent(state: AppState, screen: Screen) {
         is Screen.YtPlaylist -> CollectionScreen(state, screen.browseId, screen.title, isAlbum = false)
         is Screen.LocalPlaylist -> LocalPlaylistScreen(state, screen.id)
         is Screen.RadioList -> RadioListScreen(state, screen.key, screen.title)
+        Screen.Bluetooth -> BluetoothScreen(state)
+        Screen.Apps -> AppsScreen(state)
     }
 }

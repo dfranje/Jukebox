@@ -155,6 +155,9 @@ class PlaybackManager(
         _messages.tryEmit(msg)
     }
 
+    /** Kratka poruka na ekranu (npr. stanje Bluetooth pojačala). */
+    fun announce(msg: String) = say(msg)
+
     // =====================================================================
     // RED ČEKANJA
     // =====================================================================
@@ -210,6 +213,14 @@ class PlaybackManager(
                 "Dodano u red"
             }
         }
+    }
+
+    /** Ubaci pjesmu odmah iza trenutne. Ako ne svira YouTube pjesma, kreće odmah (kao [enqueue]). */
+    fun playNext(track: Track): String {
+        val s = _state.value
+        if (s.current == null || s.source != Source.YOUTUBE) return enqueue(track)
+        insertManual(listOf(QueueEntry(newId(), track)), atFront = true)
+        return "Svira sljedeća"
     }
 
     /** Pusti odmah (trenutna pjesma ide u povijest, red ostaje). */

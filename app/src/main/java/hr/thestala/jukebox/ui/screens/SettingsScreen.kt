@@ -13,18 +13,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.provider.Settings as AndroidSettings
 import hr.thestala.jukebox.BuildConfig
+import hr.thestala.jukebox.system.BtAmp
+import hr.thestala.jukebox.system.Root
+import hr.thestala.jukebox.system.SystemTools
+import hr.thestala.jukebox.ui.Screen
+import kotlinx.coroutines.launch
 import hr.thestala.jukebox.ui.AppState
 import hr.thestala.jukebox.ui.ConfirmRequest
 import hr.thestala.jukebox.ui.components.Chip
@@ -42,9 +56,94 @@ private val ORIGINS = listOf(
 fun SettingsScreen(state: AppState) {
     val store = state.c.store
     val settings by store.settings.collectAsState()
+    val ctx = LocalContext.current
+    val bt by state.c.bt.status.collectAsState()
+    val isHome = remember(state.systemTick) { SystemTools.isDefaultHome(ctx) }
+    val isSystem = remember(state.systemTick) { SystemTools.isSystemApp(ctx) }
+    val privileged = remember(state.systemTick) { SystemTools.hasPrivilegedBluetooth(ctx) }
+    val hasRoot = remember(state.systemTick) { Root.available() }
 
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { PageTitle(state, "Postavke", "Jukebox ${BuildConfig.VERSION_NAME}") }
+
+        item {
+            SettingCard(
+                "Bluetooth pojačalo",
+                when {
+                    !bt.available -> "Ovaj uređaj nema Bluetooth."
+                    bt.link == BtAmp.Link.NOT_SET -> "Odaberi pojačalo na koje ide zvuk. Kad veza padne, Jukebox se sam ponovno spaja."
+                    else -> "${bt.ampName}: ${btStateText(bt, System.currentTimeMillis(), settings.btAutoReconnect)}"
+                },
+            ) {
+                PillButton(if (bt.link == BtAmp.Link.NOT_SET) "Odaberi pojačalo" else "Otvori", btIcon(bt.link), primary = bt.link == BtAmp.Link.NOT_SET) {
+                    state.open(Screen.Bluetooth)
+                }
+            }
+        }
+        item {
+            SettingCard(
+                "Početni zaslon",
+                if (isHome) "Jukebox je početni zaslon boxa: otvara se nakon uključivanja, a tipka Home vraća u Jukebox."
+                else "Jukebox još nije početni zaslon boxa.",
+            ) {
+                if (!isHome) {
+                    PillButton("Postavi kao početni zaslon", Icons.Rounded.Home, primary = true) { state.makeHome(ctx) }
+                }
+                PillButton("Aplikacije", Icons.Rounded.Apps) { state.open(Screen.Apps) }
+                PillButton("Android postavke", Icons.Rounded.Settings) { SystemTools.openSettings(ctx, AndroidSettings.ACTION_SETTINGS) }
+                PillButton("Wi-Fi", Icons.Rounded.Wifi) { SystemTools.openSettings(ctx, AndroidSettings.ACTION_WIFI_SETTINGS) }
+            }
+        }
+        item {
+            SettingCard(
+                "Sistemska aplikacija",
+                when {
+                    privileged -> "Jukebox je povlaštena sistemska aplikacija — sam spaja Bluetooth pojačalo. ✓"
+                    isSystem -> "Jukebox je sistemska aplikacija, ali bez povlaštenih ovlasti (nije u priv-app)."
+                    hasRoot -> "Jukebox je obična aplikacija. Kao sistemska (preko Magiska) može sam spajati pojačalo."
+                    else -> "Jukebox je obična aplikacija. Root (su) nije pronađen — vidi ručne upute u README."
+                },
+            ) {
+                if (!privileged) {
+                    PillButton("Instaliraj kao sistemsku", Icons.Rounded.Security, primary = hasRoot) {
+                        state.confirm(
+                            ConfirmRequest(
+                                "Instalirati kao sistemsku aplikaciju?",
+                                "Preko Magiska (root) Jukebox postaje povlaštena sistemska aplikacija pa može sam spajati Bluetooth pojačalo. " +
+                                    "Ne mijenja se /system: modul \"Jukebox\" se može ukloniti u Magisku. Nakon instalacije box treba ponovno pokrenuti.",
+                                "Instaliraj",
+                                danger = false,
+                            ) {
+                                state.toast("Instaliram… (odobri root ako box pita)")
+                                state.c.appScope.launch {
+                                    SystemTools.installAsSystemModule(ctx)
+                                        .onSuccess { m ->
+                                            state.confirm(
+                                                ConfirmRequest("Gotovo", m, "Ponovno pokreni", danger = false) {
+                                                    state.c.appScope.launch { SystemTools.reboot() }
+                                                },
+                                            )
+                                        }
+                                        .onFailure { e ->
+                                            state.confirm(ConfirmRequest("Nije uspjelo", e.message ?: "Greška", "U redu", danger = false) {})
+                                        }
+                                }
+                            },
+                        )
+                    }
+                }
+                PillButton("Ponovno pokreni box", Icons.Rounded.PowerSettingsNew) {
+                    state.confirm(
+                        ConfirmRequest("Ponovno pokrenuti box?", "Glazba se prekida, Jukebox se sam otvara nakon pokretanja.", "Ponovno pokreni") {
+                            state.c.appScope.launch {
+                                val r = SystemTools.reboot()
+                                if (!r.ok) state.toast("Ponovno pokretanje traži root")
+                            }
+                        },
+                    )
+                }
+            }
+        }
 
         item {
             SettingCard("Stapanje pjesama (crossfade)", "Koliko sekundi se kraj jedne pjesme stapa s početkom sljedeće.") {
