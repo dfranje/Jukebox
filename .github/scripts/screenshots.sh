@@ -33,9 +33,6 @@ tap 1858 71; sleep 3; shot 05-postavke
 # natrag na početnu i pusti prvi top hit
 tap 146 222; sleep 6
 tap 405 800; sleep 35; shot 06-svira
-# pokaži YouTube player (dijagnostika)
-adb shell am start -n $PKG/.MainActivity --ez debug_player true; sleep 8; shot 07-player
-adb shell am start -n $PKG/.MainActivity --ez debug_player false; sleep 1
 tap 300 1015; sleep 4; shot 08-sada-svira
 
 # tražilica: upiši "adele" ekranskom tipkovnicom i traži
@@ -43,11 +40,17 @@ tap 999 71; sleep 3
 for xy in "289 850" "533 850" "533 762" "1264 850" "533 762"; do tap $xy; sleep 0.4; done
 sleep 1; shot 09-tipkovnica
 tap 1534 1024; sleep 10; shot 10-rezultati
+# prva pjesma iz rezultata: izbornik ⋮ -> "Pusti odmah"
+tap 1507 720; sleep 3; shot 10b-izbornik
+tap 754 536; sleep 25; shot 10c-svira-iz-pretrage
 
 # radio: Hrvatska -> prva stanica
 tap 146 768; sleep 4; shot 11-radio
 tap 380 363; sleep 10; shot 12-radio-hrvatska
 tap 405 336; sleep 15; shot 13-radio-svira
+
+# provjera playera videom za koji se zna da dopušta ugradnju ("Me at the zoo")
+adb shell am start -n $PKG/.MainActivity --es debug_play jNQXAC9IVRw; sleep 20; shot 14-test-video
 
 adb logcat -d -v time > "$OUT/logcat.txt" || true
 adb logcat -d -v time -s JukeboxYT:V > "$OUT/player.txt" || true

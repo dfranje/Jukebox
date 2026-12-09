@@ -9,6 +9,8 @@ import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import hr.thestala.jukebox.core.model.Track
+import hr.thestala.jukebox.core.model.TrackKind
 import hr.thestala.jukebox.ui.AppState
 import hr.thestala.jukebox.ui.JukeboxRoot
 import hr.thestala.jukebox.ui.theme.JukeboxTheme
@@ -44,6 +46,10 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent?.hasExtra("debug_player") == true) {
             state.showPlayer = intent.getBooleanExtra("debug_player", false)
+        }
+        // "--es debug_play <videoId>": pusti točno taj video (provjera playera)
+        intent?.getStringExtra("debug_play")?.let { id ->
+            container.player.playNow(Track(id, "Test $id", kind = TrackKind.SONG))
         }
     }
 
