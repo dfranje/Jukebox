@@ -114,7 +114,14 @@ class Repo(val yt: YtMusic, val radio: RadioBrowser, val store: Store) {
     suspend fun chartArtists(): List<ArtistItem> = cached("chartartists:$country", 6 * HOUR) {
         runCatching { yt.charts(country) }.getOrNull()?.sections?.flatMap { it.items }?.filterIsInstance<ArtistItem>()
             ?.distinctBy { it.browseId }.orEmpty()
+            .map { a -> a.copy(subtitle = a.subtitle?.let(::localizeCount)) }
     }
+
+    /** "100K subscribers" -> "100K pretplatnika" */
+    private fun localizeCount(s: String) = s
+        .replace("monthly audience", "slušatelja mjesečno")
+        .replace("subscribers", "pretplatnika")
+        .replace("subscriber", "pretplatnik")
 
     private val imageTried = ConcurrentHashMap.newKeySet<String>()
 

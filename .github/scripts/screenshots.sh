@@ -28,9 +28,9 @@ shot 01-pocetna
 tap 146 300; sleep 4; shot 02-zanrovi
 tap 406 526; sleep 14; shot 02b-zanr-domace
 tap 146 378; sleep 14; shot 03-izvodjaci
-adb shell input swipe 810 950 810 250 700; sleep 6; shot 03b-izvodjaci-dalje
-adb shell input swipe 810 950 810 250 700; sleep 2; adb shell input swipe 810 950 810 250 700; sleep 6; shot 03c-izvodjaci-dalje
-for i in 1 2 3 4 5 6; do adb shell input swipe 810 950 810 250 300; sleep 1; done; sleep 8; shot 03d-izvodjaci-kraj
+adb shell input swipe 810 860 810 260 700; sleep 6; shot 03b-izvodjaci-dalje
+adb shell input swipe 810 860 810 260 700; sleep 2; adb shell input swipe 810 860 810 260 700; sleep 6; shot 03c-izvodjaci-dalje
+for i in 1 2 3 4 5 6; do adb shell input swipe 810 860 810 260 300; sleep 1; done; sleep 8; shot 03d-izvodjaci-kraj
 tap 146 612; sleep 8; shot 04-top-hitovi
 tap 1858 71; sleep 3; shot 05-postavke
 

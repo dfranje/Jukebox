@@ -19,7 +19,11 @@ APK se izrađuje automatski (GitHub Actions) nakon svake promjene koda.
 ## Što je unutra
 
 - **Početna** – žanrovi, top hitovi, nedavno slušano, omiljene radio stanice, novi albumi
-- **Žanrovi, Izvođači, Albumi, Playliste, Top hitovi, Favoriti**
+- **Izvođači** – domaća scena po kategorijama (pop i zabavna, rock, narodna i sevdah,
+  Dalmacija i tamburica, nova generacija) i trenutno popularni u regiji
+- **Top hitovi** – YouTube nema ljestvicu za Hrvatsku (ni BiH, Sloveniju …),
+  pa „Regija (ex-YU)“ koristi YouTube ljestvicu Srbije; svijet, SAD, UK … po izboru
+- **Žanrovi** (uključujući Domaće, Narodna, Ex-YU rock, Dalmatinska), **Albumi, Playliste, Favoriti**
 - **Radio** – stanice s radio-browser.info (Hrvatska, kategorije, države, pretraga)
 - **Sljedeće na redu** – red čekanja s automatskim nastavkom sličnim pjesmama
 - stapanje pjesama (crossfade), ekranska tipkovnica s č ć ž š đ
