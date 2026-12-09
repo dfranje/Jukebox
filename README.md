@@ -31,6 +31,77 @@ APK se izrađuje automatski (GitHub Actions) nakon svake promjene koda.
 Glazba se pušta preko službenog YouTube playera (skriveni WebView).
 Podaci o pjesmama dolaze s YouTube Musica.
 
+## Dodavanje pjesama
+
+Dodir na pjesmu uvijek otvara dijalog: **Dodaj u red** (na kraj reda),
+**Pusti sljedeće** (odmah iza pjesme koja svira) ili **Pusti odmah**.
+Dodavanje cijelog albuma ili playliste također traži potvrdu.
+
+## Početni zaslon (launcher)
+
+Jukebox se prijavljuje kao početni zaslon (HOME). Pri prvom pokretanju pita
+treba li ga postaviti kao početni zaslon. Na rootanom boxu to napravi sam,
+a inače otvori Androidov odabir početnog zaslona. Isto je u
+**Postavke → Početni zaslon**. Tamo su i **Aplikacije** (sve ostale aplikacije
+na boxu), **Android postavke** i **Wi-Fi**. Tipka *Home* na daljinskom uvijek
+vraća na početnu stranicu Jukeboxa.
+
+## Bluetooth pojačalo
+
+**Postavke → Bluetooth pojačalo → Odaberi pojačalo** (ili ikona Bluetootha
+gore desno):
+
+1. Dopusti Bluetooth ako aplikacija to traži.
+2. Odaberi pojačalo među uparenim uređajima. Novo pojačalo stavi u način
+   uparivanja i pritisni **Traži**.
+3. Kad veza pukne, Jukebox se sam ponovno spaja: nakon 5, 10, 20 i 40 sekundi,
+   a zatim svake minute, sve dok se pojačalo ne vrati.
+   To radi i nakon ponovnog pokretanja boxa, a ugašeni Bluetooth sam uključi.
+4. Po želji glazba stane dok pojačalo nije spojeno i sama nastavi kad se
+   spoji (**Pauziraj dok se ne spoji**). Inače nastavlja svirati na boxu.
+
+Na novijim Androidima običnoj aplikaciji nije dopušteno samoj spojiti
+Bluetooth uređaj. Zato automatsko spajanje pouzdano radi tek kad je Jukebox
+**sistemska aplikacija** (vidi dolje). Bez toga se pojačalo spaja ručno, preko
+**Android postavke** na Bluetooth ekranu.
+
+## Sistemska aplikacija (root)
+
+**Postavke → Sistemska aplikacija → Instaliraj kao sistemsku**, zatim
+ponovno pokreni box. Potreban je root preko **Magiska**. Aplikacija napravi
+Magisk modul `jukebox-system`, koji Jukebox stavlja u `/system/priv-app` i
+dodaje mu ovlasti za Bluetooth. `/system` se pri tome ne mijenja. Modul se
+uklanja u aplikaciji Magisk (Moduli → Jukebox → ukloni) ili gumbom
+**Ukloni sistemsku instalaciju** u postavkama Jukeboxa.
+
+Isti modul je u izdanju kao `jukebox-magisk.zip`
+([preuzmi](https://github.com/dfranje/Jukebox/releases/download/jukebox-latest/jukebox-magisk.zip)).
+Može se instalirati i ručno: Magisk → Moduli → Instaliraj iz pohrane.
+
+Nove verzije poslije toga instaliraju se kao i prije, preko stare, i
+sistemske ovlasti ostaju.
+
+Root bez Magiska (npr. SuperSU) traži ručnu instalaciju. Raspakiraj
+`jukebox-magisk.zip` (npr. u `/sdcard/jm`), pa na boxu kao root:
+
+```
+cd /sdcard/jm
+mount -o rw,remount /system     # na novijim boxovima: mount -o rw,remount /
+cp system/etc/permissions/privapp-permissions-hr.thestala.jukebox.xml /system/etc/permissions/
+mkdir -p /system/priv-app/Jukebox
+cp system/priv-app/Jukebox/Jukebox.apk /system/priv-app/Jukebox/Jukebox.apk
+chmod 644 /system/etc/permissions/privapp-permissions-hr.thestala.jukebox.xml /system/priv-app/Jukebox/Jukebox.apk
+chmod 755 /system/priv-app/Jukebox
+reboot
+```
+
+Ako `remount` javi da je sustav samo za čitanje (često na Androidu 10+),
+koristi Magisk.
+
+⚠️ XML s ovlastima mora biti na mjestu **prije** APK-a. Sistemska aplikacija
+čije povlaštene ovlasti nisu na popisu može spriječiti pokretanje boxa
+(bootloop).
+
 ## Ako YouTube pjesme ne sviraju
 
 - Aplikacija sama preskače pjesmu koju YouTube ne da pustiti (pokuša drugu
@@ -47,4 +118,5 @@ Podaci o pjesmama dolaze s YouTube Musica.
 - `core/` – YouTube Music (InnerTube) i radio-browser klijenti, bez Androida
 - `player/` – YouTube player (2 playera za crossfade), radio (ExoPlayer), red čekanja
 - `data/` – trajna pohrana (favoriti, playliste, postavke) i predmemorija
+- `system/` – Bluetooth pojačalo, root, početni zaslon, sistemska instalacija
 - `ui/` – Jetpack Compose sučelje prema dizajnu (1 dp = 1 piksel dizajna širine 1672)

@@ -29,6 +29,8 @@ object SystemTools {
         appendLine("""    <privapp-permissions package="$pkg">""")
         for (p in PRIVILEGED_PERMISSIONS) appendLine("""        <permission name="$p"/>""")
         appendLine("    </privapp-permissions>")
+        // sistemska aplikacija s ovim smije zvati skrivene Bluetooth API-je (connect, setConnectionPolicy)
+        appendLine("""    <hidden-api-whitelisted-app package="$pkg"/>""")
         appendLine("</permissions>")
     }
 

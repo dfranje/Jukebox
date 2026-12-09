@@ -41,7 +41,7 @@ import java.lang.reflect.InvocationTargetException
  *  - dok pojačala nema glazba se (po želji) pauzira i nastavlja kad se ono vrati
  *
  * Spajanje "na zahtjev" Android dopušta samo sistemskim (povlaštenim) aplikacijama —
- * zato se Jukebox instalira kao sistemska aplikacija (Postavke → Sustav). Kao obična
+ * zato se Jukebox instalira kao sistemska aplikacija (Postavke → Sistemska aplikacija). Kao obična
  * aplikacija i dalje vidi stanje, pauzira/nastavlja, a pojačalo se spaja u postavkama Androida.
  *
  * Sve se poziva na glavnoj niti.
@@ -333,7 +333,7 @@ class BtAmp(
         if (!ok) {
             connectingSince = 0
             msg(
-                if (lastSecurityError) "Android ne dopušta običnoj aplikaciji da sama spoji pojačalo. Instaliraj Jukebox kao sistemsku aplikaciju (Postavke → Sustav) ili spoji pojačalo u Android postavkama."
+                if (lastSecurityError) "Android ne dopušta običnoj aplikaciji da sama spoji pojačalo. Instaliraj Jukebox kao sistemsku aplikaciju (Postavke → Sistemska aplikacija) ili spoji pojačalo u Android postavkama."
                 else "Spajanje nije uspjelo — pojačalo je možda ugašeno. Pokušavam ponovno.",
             )
         } else msg(null)

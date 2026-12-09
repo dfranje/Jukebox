@@ -4,4 +4,6 @@
         <permission name="android.permission.BLUETOOTH_PRIVILEGED"/>
         <permission name="android.permission.MODIFY_PHONE_STATE"/>
     </privapp-permissions>
+    <!-- dopušta pozive skrivenih Bluetooth API-ja (spajanje pojačala) -->
+    <hidden-api-whitelisted-app package="hr.thestala.jukebox"/>
 </permissions>

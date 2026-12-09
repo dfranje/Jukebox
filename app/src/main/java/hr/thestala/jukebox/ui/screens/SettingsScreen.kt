@@ -131,6 +131,29 @@ fun SettingsScreen(state: AppState) {
                             },
                         )
                     }
+                } else if (hasRoot) {
+                    PillButton("Ukloni sistemsku instalaciju", Icons.Rounded.DeleteOutline) {
+                        state.confirm(
+                            ConfirmRequest(
+                                "Ukloniti sistemsku instalaciju?",
+                                "Magisk modul \"Jukebox\" uklanja se pri sljedećem pokretanju boxa. Jukebox ostaje instaliran kao obična aplikacija, " +
+                                    "ali pojačalo više neće moći sam spajati.",
+                                "Ukloni",
+                            ) {
+                                state.c.appScope.launch {
+                                    if (SystemTools.removeModule()) {
+                                        state.confirm(
+                                            ConfirmRequest("Modul će biti uklonjen", "Promjena vrijedi nakon ponovnog pokretanja boxa.", "Ponovno pokreni", danger = false) {
+                                                state.c.appScope.launch { SystemTools.reboot() }
+                                            },
+                                        )
+                                    } else {
+                                        state.toast("Magisk modul nije pronađen — Jukebox je u sustav stavljen ručno")
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
                 PillButton("Ponovno pokreni box", Icons.Rounded.PowerSettingsNew) {
                     state.confirm(
