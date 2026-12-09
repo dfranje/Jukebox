@@ -32,8 +32,12 @@ data class AppSettings(
     val crossfadeSec: Int = 10,
     val autoContinue: Boolean = true,
     val chartCountry: String = "HR",
-    /** Adresa s koje se učitava YouTube player (referrer). Mijenjati samo ako YouTube javi grešku 152/153. */
-    val playerOrigin: String = "https://www.youtube.com",
+    /**
+     * Adresa s koje se učitava YouTube player (referrer / "origin").
+     * Prazno = adresa aplikacije (https://hr.thestala.jukebox). YouTube odbija player
+     * koji se predstavlja kao youtube.com (greška 152), pa se to ne smije koristiti.
+     */
+    val playerOrigin: String = "",
 )
 
 @Serializable

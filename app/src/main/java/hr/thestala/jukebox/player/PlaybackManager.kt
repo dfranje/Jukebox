@@ -79,7 +79,16 @@ class PlaybackManager(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages
 
-    val web = YtWebPlayer(context, store.settings.value.playerOrigin, this)
+    /** Adresa aplikacije kao "origin" playera (kao android-youtube-player v13). */
+    private val appOrigin = "https://" + context.packageName
+
+    /** Moguće adrese playera; ako YouTube odbija jednu (152/153), automatski se prelazi na sljedeću. */
+    val originChoices: List<String> = listOf(appOrigin, "https://www.youtube-nocookie.com", "https://localhost")
+
+    fun effectiveOrigin(stored: String = store.settings.value.playerOrigin): String =
+        stored.takeIf { it.isNotBlank() && !it.contains("://www.youtube.com") } ?: appOrigin
+
+    val web = YtWebPlayer(context, effectiveOrigin(), this)
     val radio = RadioPlayer(context, this)
 
     private var nextId = 1L
@@ -680,6 +689,13 @@ class PlaybackManager(
             return
         }
         if (videoId != null && slotVideo[slot] != null && videoId != slotVideo[slot]) return
+        if ((code == 152 || code == 153) && videoId != null) {
+            identityErrors++
+            if (identityErrors >= 2 && autoOriginSwitches < originChoices.size - 1) {
+                switchOriginAndRetry()
+                return
+            }
+        }
         handleFailure("greška $code")
     }
 
@@ -694,7 +710,10 @@ class PlaybackManager(
                 startedOk = true
                 nudged = false
             }
-            if (position > 8.0) failuresInRow = 0
+            if (position > 8.0) {
+                failuresInRow = 0
+                identityErrors = 0
+            }
         }
         lastPos = position
         val cur = _state.value.current
@@ -814,7 +833,33 @@ class PlaybackManager(
         _state.update { it.copy(isPlaying = false, isLoading = false) }
     }
 
-    fun applyOrigin(origin: String) = web.reload(origin)
+    fun applyOrigin(origin: String) {
+        identityErrors = 0
+        web.reload(effectiveOrigin(origin))
+    }
+
+    private var identityErrors = 0
+    private var autoOriginSwitches = 0
+
+    /** YouTube ne prihvaća trenutnu adresu playera — prijeđi na sljedeću i ponovi pjesmu. */
+    private fun switchOriginAndRetry() {
+        identityErrors = 0
+        autoOriginSwitches++
+        val cur = effectiveOrigin()
+        val next = originChoices[(originChoices.indexOf(cur) + 1).mod(originChoices.size)]
+        Log.w(TAG, "YouTube odbija player s adrese $cur — prelazim na $next")
+        store.updateSettings { it.copy(playerOrigin = if (next == appOrigin) "" else next) }
+        slotVideo[0] = null
+        slotVideo[1] = null
+        web.reload(next)
+        say("Prilagođavam YouTube player…")
+        val entry = _state.value.current ?: return
+        playJob?.cancel()
+        playJob = scope.launch {
+            delay(400) // da se stranica playera počne ponovno učitavati prije naredbe
+            beginOnSlot(entry, Transition.CUT)
+        }
+    }
 
     companion object {
         private const val TAG = "JukeboxYT"

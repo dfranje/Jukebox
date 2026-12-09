@@ -34,7 +34,7 @@ tap 1858 71; sleep 3; shot 05-postavke
 tap 146 222; sleep 6
 tap 405 800; sleep 35; shot 06-svira
 # pokaži YouTube player (dijagnostika)
-adb shell am start -n $PKG/.MainActivity --ez debug_player true; sleep 4; shot 07-player
+adb shell am start -n $PKG/.MainActivity --ez debug_player true; sleep 8; shot 07-player
 adb shell am start -n $PKG/.MainActivity --ez debug_player false; sleep 1
 tap 300 1015; sleep 4; shot 08-sada-svira
 

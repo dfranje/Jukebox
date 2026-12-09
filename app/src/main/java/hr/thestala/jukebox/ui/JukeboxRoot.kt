@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import hr.thestala.jukebox.ui.components.ConfirmDialog
 import hr.thestala.jukebox.ui.components.JukeboxKeyboard
@@ -72,18 +71,7 @@ fun JukeboxRoot(state: AppState) {
     Box(Modifier.fillMaxSize().background(JB.Bg)) {
         // Skriveni YouTube player. Mora biti u prozoru (i ne premalen) da bi svirao,
         // ali je prekriven sučeljem pa se ne vidi.
-        AndroidView(
-            factory = {
-                val wv = state.c.player.web.webView
-                (wv.parent as? ViewGroup)?.removeView(wv)
-                wv
-            },
-            modifier = if (state.showPlayer) {
-                Modifier.zIndex(50f).align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 130.dp).size(480.dp, 270.dp)
-            } else {
-                Modifier.size(480.dp, 270.dp)
-            },
-        )
+        if (!state.showPlayer) PlayerHost(state, Modifier.size(480.dp, 270.dp))
 
         Column(Modifier.fillMaxSize().background(JB.Bg)) {
             TopBar(state)
@@ -121,12 +109,30 @@ fun JukeboxRoot(state: AppState) {
             )
         }
 
+        // dijagnostika: player vidljiv u kutu (iznad sučelja)
+        if (state.showPlayer) {
+            PlayerHost(state, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 130.dp).size(480.dp, 270.dp))
+        }
+
         state.trackDialog?.let { TrackDialog(state, it) }
         state.textRequest?.let { TextDialog(state, it) }
         state.confirmRequest?.let { ConfirmDialog(state, it) }
 
         ToastHost(state, Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp))
     }
+}
+
+/** WebView s YouTube playerom (jedan jedini; premješta se kad se prikaže/sakrije). */
+@Composable
+private fun PlayerHost(state: AppState, modifier: Modifier) {
+    AndroidView(
+        factory = {
+            val wv = state.c.player.web.webView
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable

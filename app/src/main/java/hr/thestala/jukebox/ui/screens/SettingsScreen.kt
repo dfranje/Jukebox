@@ -33,7 +33,7 @@ import hr.thestala.jukebox.ui.theme.JB
 import hr.thestala.jukebox.ui.theme.ts
 
 private val ORIGINS = listOf(
-    "https://www.youtube.com" to "youtube.com (zadano)",
+    "" to "Adresa aplikacije (zadano)",
     "https://www.youtube-nocookie.com" to "youtube-nocookie.com",
     "https://localhost" to "localhost",
 )
@@ -71,7 +71,7 @@ fun SettingsScreen(state: AppState) {
         item {
             SettingCard(
                 "YouTube player",
-                "Mijenjaj samo ako pjesme uopće ne sviraju (YouTube greška 152/153). Nakon promjene player se ponovno učita.",
+                "Ako YouTube odbije player (greška 152/153), aplikacija sama isproba druge adrese. Ručno mijenjaj samo ako pjesme i dalje ne sviraju.",
             ) {
                 for ((origin, label) in ORIGINS) {
                     Chip(label, settings.playerOrigin == origin) {
