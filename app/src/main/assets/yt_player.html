@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; width: 100%; height: 100%; }
+  .slot { position: absolute; top: 0; width: 50%; height: 100%; }
+  #slot0 { left: 0; }
+  #slot1 { left: 50%; }
+</style>
+</head>
+<body>
+<!--
+  Dva službena YouTube IFrame playera (kao u staroj web verziji jukeboxa).
+  Dva su zato da se jedna pjesma može stapati u drugu (crossfade).
+  Sav nadzor (red čekanja, stapanje, nadzor zaglavljivanja) radi Kotlin;
+  ovdje su samo naredbe i događaji.
+-->
+<div id="slot0" class="slot"><div id="p0"></div></div>
+<div id="slot1" class="slot"><div id="p1"></div></div>
+<script>
+  var players = [null, null];
+  var ready = [false, false];
+
+  function send(type, data) {
+    try { Android.onEvent(type, JSON.stringify(data || {})); } catch (e) {}
+  }
+
+  function vidOf(i) {
+    try { var d = players[i].getVideoData(); return d && d.video_id ? d.video_id : null; } catch (e) { return null; }
+  }
+
+  function makePlayer(i) {
+    players[i] = new YT.Player('p' + i, {
+      width: '100%',
+      height: '100%',
+      host: 'https://www.youtube.com',
+      playerVars: {
+        autoplay: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3,
+        modestbranding: 1, playsinline: 1, rel: 0, enablejsapi: 1,
+        origin: window.location.origin
+      },
+      events: {
+        onReady: function () { ready[i] = true; send('ready', { slot: i }); },
+        onStateChange: function (e) { send('state', { slot: i, state: e.data, vid: vidOf(i) }); },
+        onError: function (e) { send('error', { slot: i, code: e.data, vid: vidOf(i) }); }
+      }
+    });
+    var iframe = document.querySelector('#slot' + i + ' iframe');
+    if (iframe) {
+      iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      iframe.setAttribute('allow', 'autoplay; encrypted-media');
+    }
+  }
+
+  function onYouTubeIframeAPIReady() {
+    makePlayer(0);
+    makePlayer(1);
+    setInterval(tick, 500);
+  }
+
+  function tick() {
+    for (var i = 0; i < 2; i++) {
+      if (!ready[i]) continue;
+      try {
+        var p = players[i];
+        send('tick', {
+          slot: i,
+          t: p.getCurrentTime() || 0,
+          d: p.getDuration() || 0,
+          s: p.getPlayerState(),
+          vid: vidOf(i)
+        });
+      } catch (e) {}
+    }
+  }
+
+  // ---------------- naredbe iz Kotlina ----------------
+  function jbLoad(i, vid, start, vol) {
+    var p = players[i];
+    if (!p || !ready[i]) { send('notready', { slot: i, vid: vid }); return; }
+    try { p.unMute(); } catch (e) {}
+    p.setVolume(vol);
+    p.loadVideoById({ videoId: vid, startSeconds: start || 0 });
+  }
+  function jbPlay(i) { try { players[i].playVideo(); } catch (e) {} }
+  function jbPause(i) { try { players[i].pauseVideo(); } catch (e) {} }
+  function jbStop(i) { try { players[i].stopVideo(); } catch (e) {} }
+  function jbSeek(i, t) { try { players[i].seekTo(t, true); } catch (e) {} }
+  function jbVol(i, v) { try { players[i].setVolume(v); } catch (e) {} }
+
+  (function () {
+    var tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.onerror = function () { send('apierror', {}); };
+    document.head.appendChild(tag);
+  })();
+</script>
+</body>
+</html>

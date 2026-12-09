@@ -1,0 +1,156 @@
+package hr.thestala.jukebox.core.yt
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Minimalni klijent za interni JSON API YouTube Musica ("InnerTube", klijent WEB_REMIX).
+ * Isti API koji zove music.youtube.com u pregledniku i koji je stara PHP verzija
+ * jukeboxa koristila preko biblioteke ytmusicapi.
+ *
+ * Koristi se SAMO za podatke (pretraga, izvođači, albumi, ljestvice, "sljedeće pjesme").
+ * Reprodukcija ide preko službenog YouTube playera (vidi player/YtWebPlayer).
+ */
+class InnerTube(
+    private val http: OkHttpClient,
+    @Volatile var gl: String = "HR",
+    @Volatile var hl: String = "en",
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+    @Volatile private var visitorData: String? = null
+
+    private val hosts = listOf(
+        "https://music.youtube.com/youtubei/v1/",
+        "https://youtubei.googleapis.com/youtubei/v1/",
+    )
+    @Volatile private var hostIndex = 0
+
+    private val clientVersion: String by lazy {
+        val f = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        "1." + f.format(Date(System.currentTimeMillis() - 3L * 24 * 3600 * 1000)) + ".01.00"
+    }
+
+    private fun context(): JsonObject = buildJsonObject {
+        put("client", buildJsonObject {
+            put("clientName", "WEB_REMIX")
+            put("clientVersion", clientVersion)
+            put("hl", hl)
+            put("gl", gl)
+            visitorData?.let { put("visitorData", it) }
+        })
+        put("user", buildJsonObject { put("lockedSafetyMode", false) })
+    }
+
+    suspend fun post(endpoint: String, body: Map<String, JsonElement>): JsonElement = withContext(Dispatchers.IO) {
+        val payload = JsonObject(mapOf("context" to context()) + body).toString()
+        var lastError: Exception? = null
+        for (attempt in hosts.indices) {
+            val host = hosts[(hostIndex + attempt) % hosts.size]
+            try {
+                val req = Request.Builder()
+                    .url(host + endpoint + "?prettyPrint=false")
+                    .post(payload.toRequestBody("application/json".toMediaType()))
+                    .header("Origin", "https://music.youtube.com")
+                    .header("Referer", "https://music.youtube.com/")
+                    .header("X-YouTube-Client-Name", "67")
+                    .header("X-YouTube-Client-Version", clientVersion)
+                    .header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    )
+                    .apply { visitorData?.let { header("X-Goog-Visitor-Id", it) } }
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) throw IOException("InnerTube $endpoint HTTP ${resp.code}")
+                    val el = json.parseToJsonElement(text)
+                    if (visitorData == null) visitorData = YtParser.visitorData(el)
+                    hostIndex = (hostIndex + attempt) % hosts.size
+                    return@withContext el
+                }
+            } catch (e: Exception) {
+                lastError = e
+                // HTTP greška (npr. 404 za nepostojeći browseId) ne ovisi o hostu — ne pokušavaj drugi
+                if (e is IOException && e.message?.startsWith("InnerTube") == true) throw e
+            }
+        }
+        throw lastError ?: IOException("InnerTube $endpoint nedostupan")
+    }
+
+    suspend fun search(query: String, params: String? = null): JsonElement = post(
+        "search",
+        buildMap {
+            put("query", JsonPrimitive(query))
+            params?.let { put("params", JsonPrimitive(it)) }
+        },
+    )
+
+    suspend fun browse(browseId: String, params: String? = null, formCountry: String? = null): JsonElement = post(
+        "browse",
+        buildMap {
+            put("browseId", JsonPrimitive(browseId))
+            params?.let { put("params", JsonPrimitive(it)) }
+            formCountry?.let {
+                put("formData", JsonObject(mapOf("selectedValues" to JsonArray(listOf(JsonPrimitive(it))))))
+            }
+        },
+    )
+
+    suspend fun next(
+        videoId: String,
+        playlistId: String? = null,
+        params: String? = null,
+        songConfig: Boolean = false,
+    ): JsonElement = post(
+        "next",
+        buildMap {
+            put("videoId", JsonPrimitive(videoId))
+            put("isAudioOnly", JsonPrimitive(true))
+            put("enablePersistentPlaylistPanel", JsonPrimitive(true))
+            put("tunerSettingValue", JsonPrimitive("AUTOMIX_SETTING_NORMAL"))
+            playlistId?.let { put("playlistId", JsonPrimitive(it)) }
+            params?.let { put("params", JsonPrimitive(it)) }
+            if (songConfig) {
+                put(
+                    "watchEndpointMusicSupportedConfigs",
+                    JsonObject(
+                        mapOf(
+                            "watchEndpointMusicConfig" to JsonObject(
+                                mapOf(
+                                    "hasPersistentPlaylistPanel" to JsonPrimitive(true),
+                                    "musicVideoType" to JsonPrimitive("MUSIC_VIDEO_TYPE_ATV"),
+                                ),
+                            ),
+                        ),
+                    ),
+                )
+            }
+        },
+    )
+
+    companion object {
+        // filtri pretrage (iz ytmusicapi)
+        const val P_SONGS = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
+        const val P_VIDEOS = "EgWKAQIQAWoMEA4QChADEAQQCRAF"
+        const val P_ALBUMS = "EgWKAQIYAWoMEA4QChADEAQQCRAF"
+        const val P_ARTISTS = "EgWKAQIgAWoMEA4QChADEAQQCRAF"
+        const val P_FEATURED_PLAYLISTS = "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU="
+        const val P_COMMUNITY_PLAYLISTS = "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU="
+    }
+}

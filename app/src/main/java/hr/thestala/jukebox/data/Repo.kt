@@ -1,0 +1,109 @@
+package hr.thestala.jukebox.data
+
+import hr.thestala.jukebox.core.model.AlbumItem
+import hr.thestala.jukebox.core.model.ArtistItem
+import hr.thestala.jukebox.core.model.BrowsePage
+import hr.thestala.jukebox.core.model.Country
+import hr.thestala.jukebox.core.model.PlaylistItem
+import hr.thestala.jukebox.core.model.SearchResults
+import hr.thestala.jukebox.core.model.Section
+import hr.thestala.jukebox.core.model.Station
+import hr.thestala.jukebox.core.model.Track
+import hr.thestala.jukebox.core.radio.RadioBrowser
+import hr.thestala.jukebox.core.yt.YtMusic
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Sloj između ekrana i mreže: isto kao stari api/cache.php — odgovori se pamte
+ * neko vrijeme, pa povratak na ekran ili ponovni klik na istog izvođača ne čeka mrežu.
+ * Prazni rezultati i greške se NE pamte (da kratki ispad mreže ne ostane zapamćen).
+ */
+class Repo(val yt: YtMusic, val radio: RadioBrowser, val store: Store) {
+
+    private class Entry(val time: Long, val value: Any)
+    private val cache = ConcurrentHashMap<String, Entry>()
+
+    private suspend fun <T : Any> cached(key: String, ttlMs: Long, block: suspend () -> T): T {
+        val now = System.currentTimeMillis()
+        cache[key]?.let { e ->
+            if (now - e.time < ttlMs) {
+                @Suppress("UNCHECKED_CAST")
+                return e.value as T
+            }
+        }
+        val v = block()
+        val empty = (v is Collection<*> && v.isEmpty()) ||
+            (v is SearchResults && v.isEmpty) ||
+            (v is BrowsePage && v.sections.isEmpty()) ||
+            (v is Pair<*, *> && (v.second as? Collection<*>)?.isEmpty() == true)
+        if (!empty) cache[key] = Entry(now, v)
+        return v
+    }
+
+    fun peek(key: String): Any? = cache[key]?.value
+
+    fun clear() = cache.clear()
+
+    private val country get() = store.settings.value.chartCountry
+
+    // ---------------------------------------------------------------- YouTube Music
+    suspend fun search(q: String): SearchResults = cached("search:${q.lowercase()}", 20 * MIN) { yt.search(q) }
+
+    suspend fun topHits(): Pair<String, List<Track>> = cached("top:$country", 3 * HOUR) { yt.topHits(country) }
+
+    suspend fun artist(browseId: String): BrowsePage = cached("artist:$browseId", 6 * HOUR) {
+        yt.artist(browseId).also { p ->
+            p.header?.let { h -> store.rememberArtist(browseId, h.title, h.thumbnail) }
+        }
+    }
+
+    suspend fun artistSongs(browseId: String): List<Track> = cached("artistsongs:$browseId", 6 * HOUR) {
+        yt.artistAllSongs(artist(browseId))
+    }
+
+    /** Izvođač po imenu (kad iz pjesme znamo samo ime). */
+    suspend fun artistByName(name: String): ArtistItem? = cached("artistbyname:${name.lowercase()}", 24 * HOUR) {
+        listOfNotNull(yt.searchArtists(name).firstOrNull())
+    }.firstOrNull()
+
+    suspend fun album(browseId: String): BrowsePage = cached("album:$browseId", 24 * HOUR) { yt.album(browseId) }
+
+    suspend fun playlist(browseId: String): BrowsePage = cached("playlist:$browseId", 3 * HOUR) { yt.playlist(browseId) }
+
+    suspend fun genre(key: String, aliases: List<String>, query: String): List<Section> =
+        cached("genre:$key", 6 * HOUR) { yt.genrePage(aliases, query) }
+
+    suspend fun newReleases(): List<AlbumItem> = cached("newreleases", 6 * HOUR) {
+        runCatching { yt.newReleases().sections.flatMap { it.items }.filterIsInstance<AlbumItem>() }.getOrDefault(emptyList())
+            .ifEmpty { yt.searchAlbums("new album ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)}") }
+            .distinctBy { it.browseId }
+    }
+
+    suspend fun chartArtists(): List<ArtistItem> = cached("chartartists:$country", 6 * HOUR) {
+        runCatching { yt.charts(country) }.getOrNull()?.sections?.flatMap { it.items }?.filterIsInstance<ArtistItem>()
+            ?.distinctBy { it.browseId }.orEmpty()
+    }
+
+    suspend fun featuredPlaylists(): List<PlaylistItem> = cached("featuredpl", 12 * HOUR) {
+        yt.searchPlaylists("top hits").take(12)
+    }
+
+    // ---------------------------------------------------------------- radio
+    suspend fun stations(key: String): List<Station> = cached("radio:$key", 30 * MIN) {
+        when {
+            key == "top" -> radio.topVote(80)
+            key == "popular" -> radio.topClick(80)
+            key.startsWith("tag:") -> radio.byTag(key.removePrefix("tag:"))
+            key.startsWith("country:") -> radio.byCountry(key.removePrefix("country:"))
+            key.startsWith("search:") -> radio.search(key.removePrefix("search:"))
+            else -> emptyList()
+        }
+    }
+
+    suspend fun countries(): List<Country> = cached("radio:countries", 24 * HOUR) { radio.countries() }
+
+    companion object {
+        const val MIN = 60_000L
+        const val HOUR = 60 * MIN
+    }
+}
