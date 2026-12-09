@@ -112,11 +112,30 @@ fun ArtistsScreen(state: AppState) {
                 .map { ArtistItem(it.browseId!!, it.name, null, "Izvođač") }
         }
     }
+    // izvođači koje najviše slušaš (iz povijesti), s omotom njihove najslušanije pjesme
+    val history by state.c.store.history.collectAsState()
+    val mine = history.values
+        .flatMap { st -> st.track.artists.filter { it.browseId != null }.map { it to st } }
+        .groupBy { it.first.browseId!! }
+        .map { (id, list) ->
+            val top = list.maxBy { it.second.count }
+            val plays = list.sumOf { it.second.count }
+            ArtistItem(id, top.first.name, seen[id]?.thumbnail ?: top.second.track.thumbnail, "$plays× slušano") to plays
+        }
+        .sortedByDescending { it.second }
+        .map { it.first }
+        .take(COLS * 2)
     LazyColumn(Modifier.fillMaxSize()) {
         item { PageTitle(state, "Izvođači", "Za bilo kojeg izvođača upotrijebi tražilicu gore") }
+        if (mine.isNotEmpty()) {
+            item {
+                Text("Najviše slušaš", style = ts(27.sp, FontWeight.Bold), modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+                CardGrid(mine) { a, m -> ItemCard(state, a, m) }
+            }
+        }
         if (recent.isNotEmpty()) {
             item {
-                Text("Nedavno otvoreni", style = ts(27.sp, FontWeight.Bold), modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+                Text("Nedavno otvoreni", style = ts(27.sp, FontWeight.Bold), modifier = Modifier.padding(top = 22.dp, bottom = 12.dp))
                 CardGrid(recent) { a, m -> ItemCard(state, a, m) }
             }
         }

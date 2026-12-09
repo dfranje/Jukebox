@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -94,9 +95,12 @@ class YtWebPlayer(context: Context, origin: String, private val listener: Listen
     fun seek(slot: Int, sec: Double) = js("jbSeek($slot,$sec)")
     fun volume(slot: Int, v: Int) = js("jbVol($slot,${v.coerceIn(0, 100)})")
 
+    private var ticks = 0
+
     private inner class Bridge {
         @JavascriptInterface
         fun onEvent(type: String, payload: String) {
+            if (type != "tick" || (++ticks % 20 == 0)) Log.i("JukeboxYT", "$type $payload")
             val o = runCatching { JSONObject(payload) }.getOrNull() ?: JSONObject()
             val slot = o.optInt("slot", -1)
             val vid = o.optString("vid", "").takeIf { it.isNotBlank() && it != "null" }

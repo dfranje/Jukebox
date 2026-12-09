@@ -14,7 +14,7 @@ sleep 3
 adb install -r "$APK" || { echo "instalacija nije uspjela"; exit 1; }
 adb logcat -c || true
 adb shell am start -n $PKG/.MainActivity
-sleep 35
+sleep 40
 
 shot() {
   adb exec-out screencap -p > "$OUT/$1.png"
@@ -28,17 +28,28 @@ shot 01-pocetna
 tap 146 300; sleep 4; shot 02-zanrovi
 tap 146 378; sleep 10; shot 03-izvodjaci
 tap 146 612; sleep 8; shot 04-top-hitovi
-tap 146 768; sleep 8; shot 05-radio
-tap 1858 71; sleep 3; shot 06-postavke
+tap 1858 71; sleep 3; shot 05-postavke
 
 # natrag na početnu i pusti prvi top hit
 tap 146 222; sleep 6
-tap 405 800; sleep 30; shot 07-svira
-tap 300 1015; sleep 6; shot 08-sada-svira
+tap 405 800; sleep 35; shot 06-svira
+# pokaži YouTube player (dijagnostika)
+adb shell am start -n $PKG/.MainActivity --ez debug_player true; sleep 4; shot 07-player
+adb shell am start -n $PKG/.MainActivity --ez debug_player false; sleep 1
+tap 300 1015; sleep 4; shot 08-sada-svira
 
-# tražilica s ekranskom tipkovnicom
-tap 999 71; sleep 3; shot 09-trazilica
+# tražilica: upiši "adele" ekranskom tipkovnicom i traži
+tap 999 71; sleep 3
+for xy in "289 850" "533 850" "533 762" "1264 850" "533 762"; do tap $xy; sleep 0.4; done
+sleep 1; shot 09-tipkovnica
+tap 1534 1024; sleep 10; shot 10-rezultati
+
+# radio: Hrvatska -> prva stanica
+tap 146 768; sleep 4; shot 11-radio
+tap 380 363; sleep 10; shot 12-radio-hrvatska
+tap 405 336; sleep 15; shot 13-radio-svira
 
 adb logcat -d -v time > "$OUT/logcat.txt" || true
-adb logcat -d -v time '*:E' | grep -iE "jukebox|AndroidRuntime|chromium|FATAL" > "$OUT/greske.txt" || true
+adb logcat -d -v time -s JukeboxYT:V > "$OUT/player.txt" || true
+adb logcat -d -v time '*:E' | grep -iE "jukebox|AndroidRuntime|FATAL" > "$OUT/greske.txt" || true
 exit 0

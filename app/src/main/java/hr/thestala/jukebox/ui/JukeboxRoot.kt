@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.viewinterop.AndroidView
 import hr.thestala.jukebox.ui.components.ConfirmDialog
 import hr.thestala.jukebox.ui.components.JukeboxKeyboard
@@ -77,7 +78,11 @@ fun JukeboxRoot(state: AppState) {
                 (wv.parent as? ViewGroup)?.removeView(wv)
                 wv
             },
-            modifier = Modifier.size(480.dp, 270.dp),
+            modifier = if (state.showPlayer) {
+                Modifier.zIndex(50f).align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 130.dp).size(480.dp, 270.dp)
+            } else {
+                Modifier.size(480.dp, 270.dp)
+            },
         )
 
         Column(Modifier.fillMaxSize().background(JB.Bg)) {

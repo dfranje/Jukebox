@@ -85,6 +85,9 @@ class AppState(val c: AppContainer) {
         }
     }
 
+    /** Dijagnostika: YouTube player vidljiv u kutu ekrana (inače je skriven iza sučelja). */
+    var showPlayer by mutableStateOf(false)
+
     // ---------------------------------------------------------------- dijalozi
     var trackDialog by mutableStateOf<Track?>(null)
     var textRequest by mutableStateOf<TextRequest?>(null)

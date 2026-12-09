@@ -1,5 +1,6 @@
 package hr.thestala.jukebox
 
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Bundle
 import android.view.WindowManager
@@ -15,6 +16,7 @@ import hr.thestala.jukebox.ui.theme.JukeboxTheme
 class MainActivity : ComponentActivity() {
 
     private val container get() = (application as JukeboxApp).container
+    private lateinit var state: AppState
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,11 +26,24 @@ class MainActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
         hideSystemBars()
 
-        val state = AppState(container)
+        state = AppState(container)
+        handleIntent(intent)
         setContent {
             JukeboxTheme {
                 JukeboxRoot(state)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** "adb shell am start ... --ez debug_player true" prikaže YouTube player (dijagnostika). */
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.hasExtra("debug_player") == true) {
+            state.showPlayer = intent.getBooleanExtra("debug_player", false)
         }
     }
 

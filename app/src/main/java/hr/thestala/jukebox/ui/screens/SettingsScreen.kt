@@ -80,6 +80,9 @@ fun SettingsScreen(state: AppState) {
                         state.toast("Player se ponovno učitava…")
                     }
                 }
+                Chip(if (state.showPlayer) "Sakrij player" else "Prikaži player", state.showPlayer) {
+                    state.showPlayer = !state.showPlayer
+                }
             }
         }
         item {

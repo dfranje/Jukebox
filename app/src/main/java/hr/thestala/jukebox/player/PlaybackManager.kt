@@ -2,6 +2,7 @@ package hr.thestala.jukebox.player
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import hr.thestala.jukebox.core.model.Station
 import hr.thestala.jukebox.core.model.Track
 import hr.thestala.jukebox.core.radio.RadioBrowser
@@ -140,7 +141,10 @@ class PlaybackManager(
     }
 
     private fun now() = SystemClock.elapsedRealtime()
-    private fun say(msg: String) { _messages.tryEmit(msg) }
+    private fun say(msg: String) {
+        Log.i(TAG, "poruka: $msg")
+        _messages.tryEmit(msg)
+    }
 
     // =====================================================================
     // RED ČEKANJA
@@ -400,6 +404,7 @@ class PlaybackManager(
         _state.update { it.copy(isLoading = true, current = entry, position = 0.0, duration = (entry.track.durationSec ?: 0).toDouble()) }
         playJob = scope.launch {
             val resolved = withTimeoutOrNull(7000) { resolve(entry.track) } ?: entry.track
+            Log.i(TAG, "pusti \"${entry.track.title}\" ${entry.track.kind} ${entry.track.videoId} -> ${resolved.kind} ${resolved.videoId}")
             beginOnSlot(entry.copy(track = resolved), t)
         }
     }
@@ -559,6 +564,7 @@ class PlaybackManager(
     // ---------------------------------------------------------------- greške i nadzor
 
     private fun handleFailure(reason: String) {
+        Log.w(TAG, "neuspjeh: $reason (${_state.value.current?.track?.title})")
         val cur = _state.value.current ?: return
         if (playJob?.isActive == true) return
         if (altAttempts < MAX_ALTERNATIVES) {
@@ -811,6 +817,7 @@ class PlaybackManager(
     fun applyOrigin(origin: String) = web.reload(origin)
 
     companion object {
+        private const val TAG = "JukeboxYT"
         private const val MAX_ALTERNATIVES = 2
         private const val START_TIMEOUT_MS = 30_000L
         private const val STALL_NUDGE_MS = 8_000L

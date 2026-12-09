@@ -11,6 +11,12 @@ import hr.thestala.jukebox.core.model.Station
 import hr.thestala.jukebox.core.model.Track
 import hr.thestala.jukebox.core.radio.RadioBrowser
 import hr.thestala.jukebox.core.yt.YtMusic
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -49,7 +55,29 @@ class Repo(val yt: YtMusic, val radio: RadioBrowser, val store: Store) {
     // ---------------------------------------------------------------- YouTube Music
     suspend fun search(q: String): SearchResults = cached("search:${q.lowercase()}", 20 * MIN) { yt.search(q) }
 
-    suspend fun topHits(): Pair<String, List<Track>> = cached("top:$country", 3 * HOUR) { yt.topHits(country) }
+    suspend fun topHits(): Pair<String, List<Track>> = cached("top:$country", 3 * HOUR) {
+        val (title, tracks) = yt.topHits(country)
+        title to upgradeToSongs(tracks, 40)
+    }
+
+    /**
+     * Ljestvice su često ljestvice spotova — prvih [limit] zamijeni verzijama "Pjesma"
+     * (prikazuje se omot albuma, a pri puštanju ne treba ponovno tražiti).
+     */
+    private suspend fun upgradeToSongs(tracks: List<Track>, limit: Int): List<Track> = coroutineScope {
+        val known = store.songVersions.value
+        val sem = Semaphore(6)
+        val head = tracks.take(limit).map { t ->
+            async {
+                if (t.isSong) return@async t
+                known[t.videoId]?.let { return@async it }
+                val r = withTimeoutOrNull(12_000) { sem.withPermit { runCatching { yt.preferSong(t) }.getOrNull() } }
+                if (r != null) store.rememberSongVersion(t.videoId, r)
+                r ?: t
+            }
+        }.awaitAll()
+        (head + tracks.drop(limit)).distinctBy { it.videoId }
+    }
 
     suspend fun artist(browseId: String): BrowsePage = cached("artist:$browseId", 6 * HOUR) {
         yt.artist(browseId).also { p ->
