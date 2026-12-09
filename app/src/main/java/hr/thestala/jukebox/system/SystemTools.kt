@@ -1,5 +1,6 @@
 package hr.thestala.jukebox.system
 
+import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -36,6 +37,14 @@ object SystemTools {
 
     // ------------------------------------------------------------------ početni zaslon
     fun isDefaultHome(ctx: Context): Boolean {
+        // Android 10+: tko drži ulogu HOME (resolveActivity zbog vidljivosti paketa
+        // na Androidu 11+ ne vidi uvijek druge launchere pa bi krivo javio "da")
+        if (Build.VERSION.SDK_INT >= 29) {
+            val rm = runCatching { ctx.getSystemService(RoleManager::class.java) }.getOrNull()
+            if (rm != null && runCatching { rm.isRoleAvailable(RoleManager.ROLE_HOME) }.getOrDefault(false)) {
+                return runCatching { rm.isRoleHeld(RoleManager.ROLE_HOME) }.getOrDefault(false)
+            }
+        }
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val r = runCatching { ctx.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY) }.getOrNull()
         return r?.activityInfo?.packageName == ctx.packageName
