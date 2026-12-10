@@ -13,6 +13,7 @@ Glazba s YouTubea (uvijek prvo verzija **„Pjesma“**, a video verzija samo ka
    (može se upisati i u aplikaciju *Downloader* na boxu, ili APK prebaciti USB stickom).
 2. Dopusti instalaciju iz nepoznatih izvora (box to sam ponudi) i instaliraj.
 3. Svaka nova verzija instalira se preko stare; favoriti i playliste ostaju.
+4. Za tablet uz box: `jukebox-tablet.apk` (vidi [Tablet: Jukebox Ekran](#tablet-jukebox-ekran)).
 
 APK se izrađuje automatski (GitHub Actions) nakon svake promjene koda.
 
@@ -102,6 +103,49 @@ koristi Magisk.
 čije povlaštene ovlasti nisu na popisu može spriječiti pokretanje boxa
 (bootloop).
 
+## Karaoke
+
+Pokreće se ikonom **mikrofona** u traci playera (pita treba li pjesmu koja
+svira pjevati kao karaoke), gumbom **Karaoke** u dijalogu pjesme ili u
+**Postavke → Karaoke**. Dok je karaoke uključen, svaka pjesma iz reda svira
+kao karaoke, dok se ne pritisne **Završi karaoke**.
+
+- **Bez vokala**: Jukebox na YouTubeu potraži karaoke verziju ili matricu
+  iste pjesme (provjerava naziv, izvođača i trajanje). Ako je nema, svira
+  original s tekstom i to javi. **S vokalom / Bez vokala** prebacuje između
+  originala i matrice na istom mjestu u pjesmi. Pronađena matrica se pamti.
+- **Tekst**: s [LRCLIB](https://lrclib.net) s vremenskim oznakama (trenutni
+  red se puni bojom), a inače običan tekst s YouTube Musica koji se polako
+  pomiče. Ako tekst kasni ili žuri, pomakni ga s **−/+** (pamti se po pjesmi).
+- **Tekst / Video**: karaoke ekran pokazuje tekst ili video pjesme. Karaoke
+  videi obično već imaju tekst, pa se za njih prvo prikazuje video.
+- Glas se ne uklanja iz originalne snimke. Zato je bitna matrica: većina
+  poznatih domaćih pjesama ima karaoke verziju na YouTubeu.
+- Mikrofon spoji izravno na pojačalo, ne preko boxa. Bluetooth kasni oko
+  0,2 s i glas bi odjekivao.
+
+## Tablet: Jukebox Ekran
+
+Druga, mala aplikacija za tablet. Uvijek pokazuje što svira na Jukeboxu
+(naslovnica, pjesma, napredak, sljedeće u redu, radio stanica). U karaokeu
+pokazuje **tekst** ili **video**; video je utišan i ide usklađeno s boxom,
+a zvuk ide samo preko pojačala. Dodirom na **Tekst / Video** gore desno bira se
+prikaz na samom tabletu.
+
+1. Na tabletu preuzmi `jukebox-tablet.apk`
+   ([preuzmi](https://github.com/dfranje/Jukebox/releases/download/jukebox-latest/jukebox-tablet.apk))
+   i instaliraj ga (Android 5.0 ili noviji).
+2. Tablet i box moraju biti na **istoj Wi-Fi mreži**. Tablet sam pronađe
+   box (mDNS i UDP beacon) i sam se ponovno spaja kad veza pukne.
+3. Ako ga ne pronađe (neki routeri blokiraju takve pakete), na tabletu dodirni
+   **Upiši adresu boxa ručno** i upiši IP adresu boxa. Ona piše na Jukeboxu u
+   **Postavke → Tablet zaslon**. U routeru je dobro boxu dati stalnu adresu.
+4. Po želji postavi Jukebox Ekran kao početni zaslon tableta. Tablet se tada
+   pali ravno u Jukebox Ekran, a ekran se ne gasi dok je aplikacija otvorena.
+
+Tablet samo prikazuje i ne šalje boxu nikakve naredbe. Prikaz na tabletu
+isključuje se u **Postavke → Tablet zaslon** na boxu.
+
 ## Ako YouTube pjesme ne sviraju
 
 - Aplikacija sama preskače pjesmu koju YouTube ne da pustiti (pokuša drugu
@@ -120,3 +164,7 @@ koristi Magisk.
 - `data/` – trajna pohrana (favoriti, playliste, postavke) i predmemorija
 - `system/` – Bluetooth pojačalo, root, početni zaslon, sistemska instalacija
 - `ui/` – Jetpack Compose sučelje prema dizajnu (1 dp = 1 piksel dizajna širine 1672)
+- `core/lyrics/`, `player/KaraokeService.kt` – tekstovi pjesama i karaoke
+- `remote/` – server za tablet (NSD + UDP beacon + TCP, JSON po retku)
+- `shared/` – kod koji koriste obje aplikacije (protokol, LRC, prikaz teksta)
+- `tablet/` – aplikacija Jukebox Ekran

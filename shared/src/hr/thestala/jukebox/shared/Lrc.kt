@@ -11,7 +11,11 @@ object Lrc {
         var offset = 0L
         val out = ArrayList<LyricLine>()
         for (raw in lrc.lines()) {
-            OFFSET.find(raw)?.let { offset = it.groupValues[1].toLongOrNull() ?: 0L; continue }
+            val off = OFFSET.find(raw)
+            if (off != null) {
+                offset = off.groupValues[1].toLongOrNull() ?: 0L
+                continue
+            }
             // vremenske oznake su na početku retka (može ih biti više za isti tekst)
             var rest = raw.trimStart()
             val times = ArrayList<Long>()

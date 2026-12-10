@@ -54,6 +54,8 @@ class DisplayServer(
     val clientCount: StateFlow<Int> = _clientCount
 
     @Volatile private var running = false
+    /** Raste pri svakom pokretanju: niti prethodnog pokretanja tada same završe. */
+    @Volatile private var generation = 0
     @Volatile private var lastStateJson: String? = null
     @Volatile private var lastLyricsJson: String? = null
     private var server: ServerSocket? = null
@@ -72,8 +74,9 @@ class DisplayServer(
     private fun start() {
         if (running) return
         running = true
-        thread(name = "jukebox-display", isDaemon = true) { acceptLoop() }
-        thread(name = "jukebox-beacon", isDaemon = true) { beaconLoop() }
+        val g = ++generation
+        thread(name = "jukebox-display", isDaemon = true) { acceptLoop(g) }
+        thread(name = "jukebox-beacon", isDaemon = true) { beaconLoop(g) }
         registerNsd()
         pushJob = scope.launch { pushLoop() }
         Log.i(TAG, "tablet zaslon: poslužitelj na portu ${Remote.TCP_PORT}, adrese ${localAddresses()}")
@@ -168,8 +171,10 @@ class DisplayServer(
 
     // ------------------------------------------------------------------ TCP
 
-    private fun acceptLoop() {
-        while (running) {
+    private fun live(g: Int) = running && generation == g
+
+    private fun acceptLoop(g: Int) {
+        while (live(g)) {
             var ss: ServerSocket? = null
             try {
                 val created = ServerSocket()
@@ -177,7 +182,7 @@ class DisplayServer(
                 created.reuseAddress = true
                 created.bind(InetSocketAddress(Remote.TCP_PORT))
                 server = created
-                while (running) {
+                while (live(g)) {
                     val sock = created.accept()
                     sock.tcpNoDelay = true
                     sock.keepAlive = true
@@ -190,7 +195,7 @@ class DisplayServer(
                     c.start()
                 }
             } catch (e: Exception) {
-                if (running) {
+                if (live(g)) {
                     Log.w(TAG, "poslužitelj: $e")
                     runCatching { Thread.sleep(3000) }
                 }
@@ -251,9 +256,9 @@ class DisplayServer(
 
     // ------------------------------------------------------------------ pronalaženje
 
-    private fun beaconLoop() {
+    private fun beaconLoop(g: Int) {
         var sock: DatagramSocket? = null
-        while (running) {
+        while (live(g)) {
             try {
                 val ds = sock ?: DatagramSocket().apply { broadcast = true }
                 sock = ds
