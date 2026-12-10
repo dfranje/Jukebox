@@ -68,7 +68,8 @@ adb shell cmd package query-activities -a android.intent.action.MAIN -c android.
 
 # karaoke na boxu: prva pjesma iz pretrage kao karaoke
 # (YouTube u CI-ju ne svira — greška 150 — ali tekst pjesme i karaoke ekran se vide)
-adb shell am start -n $PKG/.MainActivity --es debug_karaoke "Oliver Dragojevic Cesarica"; sleep 40; shot 18-karaoke
+# (cijela naredba u navodnicima, inače adb shell razdvoji upit na riječi)
+adb shell "am start -n $PKG/.MainActivity --es debug_karaoke 'Oliver Dragojevic Cesarica'"; sleep 40; shot 18-karaoke
 
 # Jukebox Ekran (tablet) na istom emulatoru: prvo samo (traži box na mreži), pa izravno na 127.0.0.1
 TPKG=hr.thestala.jukebox.tablet
@@ -77,6 +78,8 @@ if [ -n "$TABLET" ] && [ -f "$TABLET" ]; then
   adb shell am start -n $TPKG/.MainActivity; sleep 20; shot 20-tablet-automatski
   adb shell am start -n $TPKG/.MainActivity --es host 127.0.0.1; sleep 15; shot 21-tablet-karaoke
   sleep 20; shot 21b-tablet-karaoke
+  # dodir na "Video" (utišani video usklađen s boxom; u CI-ju YouTube odbije video pa se vrati tekst)
+  tap 1795 63; sleep 4; shot 21c-tablet-video; sleep 12; shot 21d-tablet-video-kasnije
   # manji tableti
   adb shell wm size 1280x800; adb shell wm density 213; sleep 6; shot 22-tablet-1280x800
   adb shell wm size 800x1280; sleep 6; shot 23-tablet-800x1280

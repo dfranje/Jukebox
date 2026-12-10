@@ -60,9 +60,11 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -79,6 +81,8 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import hr.thestala.jukebox.shared.KaraokeLyricsView
 import hr.thestala.jukebox.shared.RemoteLyrics
 import hr.thestala.jukebox.shared.RemoteState
@@ -126,8 +130,9 @@ private val HR: Locale = Locale.forLanguageTag("hr-HR")
 private fun positionMs(ui: BoxLink.Ui): Long {
     val st = ui.state ?: return 0L
     var p = (st.position * 1000).toLong()
-    if (st.playing && ui.status == BoxLink.Status.CONNECTED) {
-        p += (SystemClock.elapsedRealtime() - ui.stateAt).coerceIn(0L, 5000L)
+    // box šalje stanje svake sekunde; između toga tablet sam dodaje proteklo vrijeme
+    if (st.playing && !st.loading && ui.status == BoxLink.Status.CONNECTED) {
+        p += (SystemClock.elapsedRealtime() - ui.stateAt).coerceIn(0L, 2000L)
     }
     if (st.duration > 0) p = p.coerceAtMost((st.duration * 1000).toLong())
     return p.coerceAtLeast(0L)
@@ -198,7 +203,7 @@ fun TabletApp(link: BoxLink, videoProvider: () -> TabletVideo) {
             onSurface = C.Text,
         ),
     ) {
-        ProvideTextStyle(TextStyle(fontFamily = Inter, color = C.Text)) {
+        ProvideTextStyle(TextStyle(fontFamily = Inter, color = C.Text, letterSpacing = 0.sp)) {
             BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
                 // Sučelje je složeno za 1000x600 (položeno) ili 600x1000 (uspravno) jedinica
                 // i skalira se na stvarni ekran — izgleda isto na svakom tabletu.
@@ -283,16 +288,24 @@ private fun TopBar(ui: BoxLink.Ui, onSettings: () -> Unit, showClock: Boolean = 
     }
 }
 
-/** Zamućena naslovnica kao pozadina. */
+/**
+ * Zamućena naslovnica kao pozadina. Slika se učita sitna (40 px) i rastegne, što je
+ * mutno na svakom Androidu (Modifier.blur radi tek od Androida 12).
+ */
 @Composable
 private fun Backdrop(url: String?) {
+    val ctx = LocalContext.current
+    val req = remember(url) {
+        url?.let { ImageRequest.Builder(ctx).data(it).size(40).precision(Precision.EXACT).build() }
+    }
     Box(Modifier.fillMaxSize()) {
-        if (url != null) {
+        if (req != null) {
             AsyncImage(
-                model = url,
+                model = req,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(48.dp).alpha(0.38f),
+                filterQuality = FilterQuality.Low,
+                modifier = Modifier.fillMaxSize().blur(24.dp).alpha(0.5f),
             )
         }
         Box(
