@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -146,8 +147,11 @@ fun TrackDialog(state: AppState, track: Track) {
                         PillButton("Pusti odmah", Icons.Rounded.PlayArrow, Modifier.weight(1f), height = 64.dp) {
                             state.c.player.playNow(track); close()
                         }
+                        PillButton("Karaoke", Icons.Rounded.Mic, Modifier.weight(1f), height = 64.dp) {
+                            close(); state.startKaraoke(track)
+                        }
                         PillButton(
-                            if (isFav) "Makni iz favorita" else "Dodaj u favorite",
+                            "Favorit",
                             if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             Modifier.weight(1f),
                             height = 64.dp,

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import hr.thestala.jukebox.player.KaraokeService
+import hr.thestala.jukebox.player.PlaybackManager
 import hr.thestala.jukebox.system.SystemTools
 import hr.thestala.jukebox.ui.components.ConfirmDialog
 import hr.thestala.jukebox.ui.components.JukeboxKeyboard
@@ -47,6 +51,7 @@ import hr.thestala.jukebox.ui.screens.FavoritesScreen
 import hr.thestala.jukebox.ui.screens.GenreScreen
 import hr.thestala.jukebox.ui.screens.GenresScreen
 import hr.thestala.jukebox.ui.screens.HomeScreen
+import hr.thestala.jukebox.ui.screens.KaraokeOverlay
 import hr.thestala.jukebox.ui.screens.LocalPlaylistScreen
 import hr.thestala.jukebox.ui.screens.NowPlayingScreen
 import hr.thestala.jukebox.ui.screens.PlaylistsScreen
@@ -93,10 +98,19 @@ fun JukeboxRoot(state: AppState) {
 
     val holder = rememberSaveableStateHolder()
 
+    // karaoke: kad se prikazuje video, WebView playera seli se na karaoke ekran
+    val ps by state.c.player.state.collectAsState()
+    val kLyrics by state.c.karaoke.lyrics.collectAsState()
+    val kLoading by state.c.karaoke.loading.collectAsState()
+    LaunchedEffect(ps.karaoke) { if (!ps.karaoke) state.karaokeOpen = false }
+    val karaokeVideo = state.karaokeOpen && ps.karaoke && ps.source == PlaybackManager.Source.YOUTUBE && ps.current != null &&
+        state.c.karaoke.effectiveView(ps, hasLyrics = kLyrics != null || kLoading) == KaraokeService.VIDEO
+    LaunchedEffect(karaokeVideo) { state.c.player.videoVisible = karaokeVideo }
+
     Box(Modifier.fillMaxSize().background(JB.Bg)) {
         // Skriveni YouTube player. Mora biti u prozoru (i ne premalen) da bi svirao,
         // ali je prekriven sučeljem pa se ne vidi.
-        if (!state.showPlayer) PlayerHost(state, Modifier.size(480.dp, 270.dp))
+        if (!state.showPlayer && !karaokeVideo) PlayerHost(state, Modifier.size(480.dp, 270.dp))
 
         Column(Modifier.fillMaxSize().background(JB.Bg)) {
             TopBar(state)
@@ -139,6 +153,8 @@ fun JukeboxRoot(state: AppState) {
             PlayerHost(state, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 130.dp).size(480.dp, 270.dp))
         }
 
+        if (state.karaokeOpen) KaraokeOverlay(state, video = karaokeVideo)
+
         state.trackDialog?.let { TrackDialog(state, it) }
         state.textRequest?.let { TextDialog(state, it) }
         state.confirmRequest?.let { ConfirmDialog(state, it) }
@@ -149,7 +165,7 @@ fun JukeboxRoot(state: AppState) {
 
 /** WebView s YouTube playerom (jedan jedini; premješta se kad se prikaže/sakrije). */
 @Composable
-private fun PlayerHost(state: AppState, modifier: Modifier) {
+fun PlayerHost(state: AppState, modifier: Modifier) {
     AndroidView(
         factory = {
             val wv = state.c.player.web.webView

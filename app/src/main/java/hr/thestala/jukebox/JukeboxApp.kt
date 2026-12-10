@@ -5,12 +5,15 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import hr.thestala.jukebox.core.lyrics.LyricsRepo
 import hr.thestala.jukebox.core.radio.RadioBrowser
 import hr.thestala.jukebox.core.yt.InnerTube
 import hr.thestala.jukebox.core.yt.YtMusic
 import hr.thestala.jukebox.data.Repo
 import hr.thestala.jukebox.data.Store
+import hr.thestala.jukebox.player.KaraokeService
 import hr.thestala.jukebox.player.PlaybackManager
+import hr.thestala.jukebox.remote.DisplayServer
 import hr.thestala.jukebox.system.BtAmp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,4 +59,8 @@ class AppContainer(app: Application) {
     val repo = Repo(yt, radioApi, store)
     val player = PlaybackManager(app, appScope, yt, radioApi, store)
     val bt = BtAmp(app, appScope, store, player).also { it.start() }
+    val lyrics = LyricsRepo(http, yt)
+    val karaoke = KaraokeService(appScope, player, lyrics, store)
+    /** Tablet (Jukebox Ekran) na istoj mreži prikazuje što svira. */
+    val display = DisplayServer(app, appScope, player, karaoke, store).also { it.bind() }
 }

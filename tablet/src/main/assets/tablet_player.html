@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; width: 100%; height: 100%; }
+  #wrap { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<!--
+  Jedan službeni YouTube IFrame player, uvijek utišan: zvuk ide samo s boxa,
+  a tablet samo prikazuje isti video. Kotlin ga drži u koraku s boxom
+  (tpSync: pomak, play/pauza).
+-->
+<div id="wrap"><div id="p"></div></div>
+<script>
+  var player = null, ready = false, cur = null;
+
+  function send(type, data) {
+    try { Android.onEvent(type, JSON.stringify(data || {})); } catch (e) {}
+  }
+  function vid() {
+    try { var d = player.getVideoData(); return d && d.video_id ? d.video_id : null; } catch (e) { return null; }
+  }
+
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('p', {
+      width: '100%',
+      height: '100%',
+      host: 'https://www.youtube.com',
+      playerVars: {
+        autoplay: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3,
+        modestbranding: 1, playsinline: 1, rel: 0, enablejsapi: 1, mute: 1,
+        origin: window.location.origin
+      },
+      events: {
+        onReady: function () { ready = true; try { player.mute(); } catch (e) {} send('ready', {}); },
+        onStateChange: function (e) { send('state', { state: e.data, vid: vid() }); },
+        onError: function (e) { send('error', { code: e.data, vid: vid() }); }
+      }
+    });
+    var iframe = document.querySelector('#wrap iframe');
+    if (iframe) {
+      iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      iframe.setAttribute('allow', 'autoplay; encrypted-media');
+    }
+    setInterval(tick, 500);
+  }
+
+  function tick() {
+    if (!ready) return;
+    try {
+      send('tick', { t: player.getCurrentTime() || 0, s: player.getPlayerState(), vid: vid() });
+    } catch (e) {}
+  }
+
+  // ---------------- naredbe iz Kotlina ----------------
+  function tpLoad(v, start, play) {
+    if (!player || !ready) { send('notready', { vid: v }); return; }
+    cur = v;
+    try { player.mute(); } catch (e) {}
+    if (play) player.loadVideoById({ videoId: v, startSeconds: start || 0 });
+    else player.cueVideoById({ videoId: v, startSeconds: start || 0 });
+  }
+  function tpPlay() { try { player.mute(); player.playVideo(); } catch (e) {} }
+  function tpPause() { try { player.pauseVideo(); } catch (e) {} }
+  function tpStop() { cur = null; try { player.stopVideo(); } catch (e) {} }
+  function tpSeek(t) { try { player.seekTo(t, true); } catch (e) {} }
+
+  (function () {
+    var tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.onerror = function () { send('apierror', {}); };
+    document.head.appendChild(tag);
+  })();
+</script>
+</body>
+</html>

@@ -44,6 +44,8 @@ android {
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+    // zajednički kod s aplikacijom za tablet (protokol, karaoke tekst)
+    sourceSets.getByName("main").java.srcDir(rootProject.file("shared/src"))
 }
 
 dependencies {

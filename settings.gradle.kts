@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Jukebox"
 include(":app")
+include(":tablet")

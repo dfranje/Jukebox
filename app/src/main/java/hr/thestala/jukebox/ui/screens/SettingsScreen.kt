@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
@@ -34,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.provider.Settings as AndroidSettings
 import hr.thestala.jukebox.BuildConfig
+import hr.thestala.jukebox.remote.DisplayServer
 import hr.thestala.jukebox.system.BtAmp
 import hr.thestala.jukebox.system.Root
 import hr.thestala.jukebox.system.SystemTools
@@ -77,6 +80,35 @@ fun SettingsScreen(state: AppState) {
             ) {
                 PillButton(if (bt.link == BtAmp.Link.NOT_SET) "Odaberi pojačalo" else "Otvori", btIcon(bt.link), primary = bt.link == BtAmp.Link.NOT_SET) {
                     state.open(Screen.Bluetooth)
+                }
+            }
+        }
+        item {
+            val tablets by state.c.display.clientCount.collectAsState()
+            val ips = remember(state.systemTick, tablets) { DisplayServer.localAddresses() }
+            SettingCard(
+                "Tablet zaslon (Jukebox Ekran)",
+                if (!settings.tabletDisplay) "Isključeno — tablet ne može vidjeti što svira."
+                else "Tablet na istoj mreži sam pronađe Jukebox i prikazuje što svira, a u karaokeu video ili tekst. " +
+                    (if (tablets > 0) "Spojeno tableta: $tablets." else "Nijedan tablet nije spojen.") +
+                    (ips.firstOrNull()?.let { "  Adresa boxa: $it" } ?: ""),
+            ) {
+                Chip("Uključeno", settings.tabletDisplay) { store.updateSettings { it.copy(tabletDisplay = true) } }
+                Chip("Isključeno", !settings.tabletDisplay) { store.updateSettings { it.copy(tabletDisplay = false) } }
+            }
+        }
+        item {
+            SettingCard(
+                "Karaoke",
+                "Pjesme sviraju bez vokala (karaoke verzije s YouTubea), a tekst se prikazuje na ekranu i tabletu. " +
+                    "Uključuje se ikonom mikrofona u donjoj traci ili gumbom \"Karaoke\" kod pjesme.",
+            ) {
+                val ps by state.c.player.state.collectAsState()
+                if (ps.karaoke) {
+                    PillButton("Otvori karaoke", Icons.Rounded.Mic, primary = true) { state.karaokeOpen = true }
+                    PillButton("Završi karaoke", Icons.Rounded.MicOff) { state.c.player.setKaraoke(false) }
+                } else {
+                    PillButton("Pokreni karaoke", Icons.Rounded.Mic, primary = true) { state.startKaraoke() }
                 }
             }
         }

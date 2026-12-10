@@ -41,6 +41,7 @@ jobs:
         run: |
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/jukebox.apk
+          cp tablet/build/outputs/apk/release/tablet-release.apk out/jukebox-tablet.apk
           ls -la out
 
       # Sve povlaštene ovlasti iz manifesta moraju biti na popisu privapp-permissions,
@@ -69,6 +70,7 @@ jobs:
           name: jukebox-apk
           path: |
             out/jukebox.apk
+            out/jukebox-tablet.apk
             out/jukebox-magisk.zip
 
   screenshots:
@@ -98,7 +100,7 @@ jobs:
           profile: pixel_c
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash .github/scripts/screenshots.sh out/jukebox.apk shots
+          script: bash .github/scripts/screenshots.sh out/jukebox.apk shots out/jukebox-tablet.apk
 
       - name: Objavi APK i snimke (release "jukebox-latest")
         if: always()
@@ -109,10 +111,11 @@ jobs:
           gh release delete jukebox-latest --yes --cleanup-tag || true
           gh release delete yt-test --yes --cleanup-tag || true   # stari dijagnostički test playera
           files="out/jukebox.apk"
+          [ -f out/jukebox-tablet.apk ] && files="$files out/jukebox-tablet.apk"
           [ -f out/jukebox-magisk.zip ] && files="$files out/jukebox-magisk.zip"
           for f in shots/*; do [ -f "$f" ] && files="$files $f"; done
           gh release create jukebox-latest $files \
             --target "${GITHUB_SHA}" \
             --prerelease \
             --title "Jukebox (zadnja verzija, build ${GITHUB_RUN_NUMBER})" \
-            --notes "Instaliraj jukebox.apk na Android box. Izrađeno iz grane ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."
+            --notes "Instaliraj jukebox.apk na Android box, a jukebox-tablet.apk (Jukebox Ekran) na tablet. Izrađeno iz grane ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."

@@ -4,6 +4,7 @@
 set -u
 APK="$1"
 OUT="$2"
+TABLET="${3:-}"
 mkdir -p "$OUT"
 PKG=hr.thestala.jukebox
 
@@ -65,11 +66,34 @@ adb shell am start -n $PKG/.MainActivity --es debug_screen settings; sleep 4; sh
 # tipka Home: Jukebox je kandidat za početni zaslon
 adb shell cmd package query-activities -a android.intent.action.MAIN -c android.intent.category.HOME > "$OUT/home-kandidati.txt" 2>&1 || true
 
+# karaoke na boxu: prva pjesma iz pretrage kao karaoke
+# (YouTube u CI-ju ne svira — greška 150 — ali tekst pjesme i karaoke ekran se vide)
+adb shell am start -n $PKG/.MainActivity --es debug_karaoke "Oliver Dragojevic Cesarica"; sleep 40; shot 18-karaoke
+
+# Jukebox Ekran (tablet) na istom emulatoru: prvo samo (traži box na mreži), pa izravno na 127.0.0.1
+TPKG=hr.thestala.jukebox.tablet
+if [ -n "$TABLET" ] && [ -f "$TABLET" ]; then
+  adb install -r "$TABLET" || echo "instalacija Jukebox Ekrana nije uspjela"
+  adb shell am start -n $TPKG/.MainActivity; sleep 20; shot 20-tablet-automatski
+  adb shell am start -n $TPKG/.MainActivity --es host 127.0.0.1; sleep 15; shot 21-tablet-karaoke
+  sleep 20; shot 21b-tablet-karaoke
+  # manji tableti
+  adb shell wm size 1280x800; adb shell wm density 213; sleep 6; shot 22-tablet-1280x800
+  adb shell wm size 800x1280; sleep 6; shot 23-tablet-800x1280
+  adb shell wm size 1920x1080; adb shell wm density 240; sleep 4
+  # kraj karaokea -> tablet pokazuje "sada svira"
+  adb shell am start -n $PKG/.MainActivity --ez debug_karaoke_off true; sleep 8
+  adb shell am start -n $TPKG/.MainActivity; sleep 10; shot 24-tablet-sada-svira
+  adb shell am start -n $PKG/.MainActivity; sleep 3
+fi
+
 # provjera playera videom za koji se zna da dopušta ugradnju ("Me at the zoo")
 adb shell am start -n $PKG/.MainActivity --es debug_play jNQXAC9IVRw; sleep 20; shot 14-test-video
 
 adb logcat -d -v time > "$OUT/logcat.txt" || true
 adb logcat -d -v time -s JukeboxYT:V > "$OUT/player.txt" || true
 adb logcat -d -v time -s JukeboxBT:V JukeboxRoot:V > "$OUT/bluetooth.txt" || true
+adb logcat -d -v time -s JukeboxKaraoke:V > "$OUT/karaoke.txt" || true
+adb logcat -d -v time -s JukeboxTablet:V JukeboxEkran:V > "$OUT/tablet.txt" || true
 adb logcat -d -v time '*:E' | grep -iE "jukebox|AndroidRuntime|FATAL" > "$OUT/greske.txt" || true
 exit 0

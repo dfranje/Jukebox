@@ -263,6 +263,79 @@ class YtMusic(val api: InnerTube) {
         return out
     }
 
+    // ------------------------------------------------------------ karaoke
+
+    /** Tekst pjesme s YouTube Musica (kartica "Lyrics"; bez vremenskih oznaka). Vraća (tekst, izvor). */
+    suspend fun lyrics(videoId: String): Pair<String, String?>? {
+        val nx = api.next(videoId)
+        val id = nx.findAll("browseEndpoint").firstNotNullOfOrNull { ep ->
+            ep["browseId"].str()?.takeIf { it.startsWith("MPLY") }
+        } ?: return null
+        val shelf = api.browse(id).findFirst("musicDescriptionShelfRenderer") ?: return null
+        val text = shelf["description"].text().trim().takeIf { it.isNotBlank() } ?: return null
+        val source = shelf["footer"].text().removePrefix("Source:").trim().takeIf { it.isNotBlank() }
+        return text to source
+    }
+
+    /**
+     * Karaoke verzije (matrice) pjesme, najbolja prva. Traže se videi s "karaoke"
+     * (najčešće imaju tekst u slici), pa matrice i instrumentali. Isključuje obrade na
+     * klaviru/gitari, ubrzane verzije i "lyrics" videe (oni imaju vokal).
+     */
+    suspend fun karaokeVersions(song: Track): List<Track> = coroutineScope {
+        val (rawTitle, artistFromTitle) = splitArtistTitle(song.title)
+        val title = cleanSongTitle(rawTitle)
+        val artist = song.artists.firstOrNull()?.name ?: artistFromTitle ?: ""
+        val first = listOf(
+            async { searchVideos("$artist $title karaoke".trim()) },
+            async { searchVideos("$title matrica") },
+        )
+        var cands = first.flatMap { it.await() }
+        if (rankKaraoke(song, title, artist, cands).size < 2) {
+            cands = cands + searchSongs("$artist $title instrumental".trim()) + searchVideos("$artist $title instrumental".trim())
+        }
+        rankKaraoke(song, title, artist, cands)
+    }
+
+    private fun rankKaraoke(song: Track, title: String, artist: String, cands: List<Track>): List<Track> {
+        val tWords = norm(title).split(' ').filter { it.length >= 2 }
+        if (tWords.isEmpty()) return emptyList()
+        val aKey = norm(artist).replace(" ", "")
+        val aWords = norm(artist).split(' ').filter { it.length >= 3 }
+        val scored = cands.distinctBy { it.videoId }.mapIndexedNotNull { rank, c ->
+            if (c.videoId == song.videoId) return@mapIndexedNotNull null
+            val n = norm(c.title + " " + c.artistText)
+            val words = n.split(' ').toSet()
+            val kind = when {
+                "karaoke" in n -> 3
+                "matrica" in n || "matrice" in n || "bez vokala" in n || "backing track" in n || "playback" in n -> 2
+                "instrumental" in n || "instrumentalna" in n -> 2
+                else -> return@mapIndexedNotNull null
+            }
+            if (KARAOKE_BAD.any { it in n }) return@mapIndexedNotNull null
+            val hit = tWords.count { it in words }
+            if (hit < tWords.size && !(tWords.size >= 4 && hit * 4 >= tWords.size * 3)) return@mapIndexedNotNull null
+            var score = kind * 10 - rank
+            if (aKey.isNotEmpty() && (n.replace(" ", "").contains(aKey) || aWords.any { it in words })) score += 15
+            if (KARAOKE_WEAK.any { it in n }) score -= 25
+            if (" live" in " $n" || "uzivo" in n) score -= 10
+            val d1 = song.durationSec
+            val d2 = c.durationSec
+            if (d1 != null && d2 != null && d1 > 0 && d2 > 0) {
+                val diff = kotlin.math.abs(d1 - d2)
+                if (diff > 45 && diff > d1 / 4) return@mapIndexedNotNull null
+                score += when {
+                    diff <= 6 -> 20
+                    diff <= 15 -> 10
+                    diff <= 30 -> 0
+                    else -> -10
+                }
+            }
+            c.copy(kind = TrackKind.VIDEO) to score
+        }
+        return scored.sortedByDescending { it.second }.map { it.first }
+    }
+
     // ------------------------------------------------------------ usporedba naslova
 
     companion object {
@@ -286,6 +359,17 @@ class YtMusic(val api: InnerTube) {
         }
 
         fun normTitle(s: String): String = norm(FEAT.replace(NOISE.replace(s, ""), ""))
+
+        /** Naslov pjesme bez "(feat …)", "(Official Video)" i sl. (za traženje teksta i matrica). */
+        fun cleanSongTitle(s: String): String =
+            FEAT.replace(NOISE.replace(s, ""), "").replace(Regex("""\s*[(\[][^)\]]*[)\]]"""), "").trim().ifBlank { s.trim() }
+
+        /** Riječi zbog kojih "karaoke" video nije prava matrica (ili ima vokal). */
+        private val KARAOKE_BAD = listOf(
+            "speed up", "sped up", "slowed", "nightcore", "reverb", "8d audio", "tutorial", "synthesia",
+            "lesson", "akordi", "chords", "reakcija", "reaction", "1hour", "1 hour", "mix 20", "hitovi",
+        )
+        private val KARAOKE_WEAK = listOf("piano", "klavir", "guitar", "gitara", "cover", "violin", "sax", "harmonika", "remix")
 
         /** Je li kandidat ista pjesma kao original (naslov + izvođač)? */
         fun matches(original: Track, cand: Track, strictLive: Boolean = true): Boolean {
