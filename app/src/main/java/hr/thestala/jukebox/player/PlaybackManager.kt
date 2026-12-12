@@ -682,7 +682,7 @@ class PlaybackManager(
         if (playJob?.isActive == true) return
         if (!online()) {
             // bez interneta svaka bi pjesma "pukla" — ne preskači cijeli red, pričekaj vezu
-            waitForNetwork(cur)
+            waitForNetwork()
             return
         }
         if (altAttempts < MAX_ALTERNATIVES) {
@@ -712,7 +712,8 @@ class PlaybackManager(
     }.getOrDefault(true)
     private var validationWorks = false
 
-    private fun waitForNetwork(cur: QueueEntry) {
+    /** Pričekaj internet pa ponovno pokreni pjesmu koja je tada na redu (možda je u međuvremenu odabrana druga). */
+    private fun waitForNetwork() {
         if (netWaitJob?.isActive == true) return
         say("Nema interneta — čekam vezu")
         _state.update { it.copy(isLoading = true) }
@@ -720,9 +721,10 @@ class PlaybackManager(
             while (!online()) delay(3000)
             delay(1500)
             val s = _state.value
-            if (s.source == Source.YOUTUBE && s.current?.id == cur.id && !userPaused) {
+            val c = s.current
+            if (s.source == Source.YOUTUBE && c != null && !userPaused) {
                 say("Internet je opet tu")
-                beginOnSlot(cur, Transition.CUT)
+                beginOnSlot(c, Transition.CUT)
             }
         }
     }
