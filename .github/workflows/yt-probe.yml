@@ -6,7 +6,7 @@ on:
     branches: [ "claude/**" ]
     paths:
       - ".github/scripts/yt-probe.js"
-      - ".github/scripts/karaoke-probe.js"
+      - ".github/scripts/radio-probe.js"
       - ".github/scripts/exyu-names.txt"
       - ".github/workflows/yt-probe.yml"
 
@@ -27,9 +27,9 @@ jobs:
         run: |
           mkdir -p out
           NAMES="$(cat .github/scripts/exyu-names.txt)" timeout 600 node .github/scripts/yt-probe.js > out/yt-probe.txt 2>&1
-      - name: Karaoke izvori (LRCLIB, tekst, matrice)
+      - name: Radio nastavak i prijedlozi pretrage
         continue-on-error: true
-        run: timeout 600 node .github/scripts/karaoke-probe.js > out/karaoke-probe.txt 2>&1
+        run: timeout 600 node .github/scripts/radio-probe.js > out/radio-probe.txt 2>&1
       - name: Objavi rezultat (release "yt-probe")
         if: always()
         env:
