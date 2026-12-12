@@ -21,12 +21,26 @@ android {
         versionName = "1.0.$buildNumber"
     }
 
+    // Stalni ključ za potpis (na GitHubu, vidi .github/workflows/build.yml): svaka nova
+    // verzija se instalira preko stare. Bez njega (lokalni build) potpisuje se debug ključem.
+    val jukeboxKey = System.getenv("JUKEBOX_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (jukeboxKey != null) {
+            create("jukebox") {
+                storeFile = jukeboxKey
+                storeType = "pkcs12"
+                storePassword = System.getenv("JUKEBOX_KEY_PASSWORD")
+                keyAlias = "jukebox"
+                keyPassword = System.getenv("JUKEBOX_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Osobna aplikacija (ne ide na Google Play): potpisuje se debug ključem.
-            // "release" je ipak važan jer je Compose u debug buildu znatno sporiji.
+            // "release" je važan jer je Compose u debug buildu znatno sporiji.
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (jukeboxKey != null) "jukebox" else "debug")
         }
     }
 

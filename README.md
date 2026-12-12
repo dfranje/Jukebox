@@ -17,6 +17,26 @@ Glazba s YouTubea (uvijek prvo verzija **„Pjesma“**, a video verzija samo ka
 
 APK se izrađuje automatski (GitHub Actions) nakon svake promjene koda.
 
+### Ključ za potpis (jednom)
+
+Da bi se svaka nova verzija instalirala preko stare (bez deinstalacije, pa
+favoriti i playliste ostaju), svi buildovi se potpisuju istim ključem. Za to
+treba jedna tajna u repozitoriju:
+
+1. Na GitHubu otvori **Settings → Secrets and variables → Actions → New repository secret**
+   (<https://github.com/dfranje/Jukebox/settings/secrets/actions/new>).
+2. Name: `JUKEBOX_KEY_PASSWORD`, Secret: lozinka koju sam izmisliš, **barem 16 znakova**
+   (najbolje iz upravitelja lozinki). Nikome je ne treba slati.
+3. Pokreni build (**Actions → Izrada APK-a → Run workflow**) ili pričekaj sljedeću promjenu.
+
+Prvi build tada sam napravi stalni ključ, šifrira ga tom lozinkom i spremi u
+izdanje **signing-key** (to izdanje ne brisati). Svaki sljedeći build koristi
+isti ključ i provjerava da su APK-ovi potpisani baš njime. Bez tajne build
+namjerno stane, umjesto da objavi APK s nekim drugim ključem.
+
+Aplikacije potpisane starim (slučajnim) ključevima treba **još jednom**
+deinstalirati; nakon toga više nikad.
+
 ## Što je unutra
 
 - **Početna** – žanrovi, top hitovi, nedavno slušano, omiljene radio stanice, novi albumi

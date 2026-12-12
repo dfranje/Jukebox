@@ -26,15 +26,43 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Isti ključ za potpis u svakom buildu -> nova verzija se instalira preko stare
-      # bez brisanja podataka (favoriti, playliste).
-      - name: Ključ za potpis (cache)
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: jukebox-debug-keystore-v1
+      # Stalni ključ za potpis: svaka nova verzija se instalira preko stare, bez
+      # deinstalacije (favoriti i playliste ostaju). Prvi build ključ sam napravi,
+      # šifrira ga lozinkom iz tajne JUKEBOX_KEY_PASSWORD i spremi u izdanje
+      # "signing-key". Javno je samo šifrirani ključ; bez lozinke je neupotrebljiv.
+      - name: Ključ za potpis
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JUKEBOX_KEY_PASSWORD: ${{ secrets.JUKEBOX_KEY_PASSWORD }}
+        run: |
+          set -e
+          if [ ${#JUKEBOX_KEY_PASSWORD} -lt 16 ]; then
+            echo "::error::Nema tajne JUKEBOX_KEY_PASSWORD (barem 16 znakova). Dodaj je u Settings -> Secrets and variables -> Actions (vidi README, Ključ za potpis). Bez nje bi svaki build imao drugi ključ pa se aplikacija ne bi mogla nadograditi."
+            exit 1
+          fi
+          ks="$RUNNER_TEMP/jukebox.p12"
+          enc="$RUNNER_TEMP/jukebox-key.p12.enc"
+          if gh release download signing-key -p jukebox-key.p12.enc -D "$RUNNER_TEMP"; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:JUKEBOX_KEY_PASSWORD -in "$enc" -out "$ks" \
+              || { echo "::error::Lozinka iz JUKEBOX_KEY_PASSWORD ne otključava spremljeni ključ (izdanje signing-key)."; exit 1; }
+          else
+            echo "Spremljenog ključa nema - izrađujem novi stalni ključ."
+            keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias jukebox -keyalg RSA -keysize 4096 \
+              -validity 36500 -dname "CN=Jukebox" -storepass:env JUKEBOX_KEY_PASSWORD
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:JUKEBOX_KEY_PASSWORD -in "$ks" -out "$enc"
+            # ako izdanje već postoji (npr. download nije uspio zbog mreže), ovo pukne i build stane
+            gh release create signing-key "$enc" --target "${GITHUB_SHA}" --prerelease \
+              --title "Ključ za potpis (šifriran) - ne brisati" \
+              --notes "Stalni ključ kojim se potpisuju jukebox.apk i jukebox-tablet.apk, šifriran lozinkom iz tajne JUKEBOX_KEY_PASSWORD. Ako se ovo izdanje obriše, sljedeći build napravi novi ključ i aplikacije se moraju jednom deinstalirati."
+          fi
+          keytool -list -v -keystore "$ks" -storetype PKCS12 -storepass:env JUKEBOX_KEY_PASSWORD -alias jukebox \
+            | grep -m1 "SHA256:" | sed 's/.*SHA256: *//' | tr -d ':' | tr 'A-F' 'a-f' > "$RUNNER_TEMP/key-sha256.txt"
+          echo "Ključ (SHA-256): $(cat "$RUNNER_TEMP/key-sha256.txt")"
+          echo "JUKEBOX_KEYSTORE=$ks" >> "$GITHUB_ENV"
 
       - name: Build
+        env:
+          JUKEBOX_KEY_PASSWORD: ${{ secrets.JUKEBOX_KEY_PASSWORD }}
         run: ./gradlew --no-daemon :app:testReleaseUnitTest assembleRelease
 
       - name: Pripremi APK
@@ -43,6 +71,18 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk out/jukebox.apk
           cp tablet/build/outputs/apk/release/tablet-release.apk out/jukebox-tablet.apk
           ls -la out
+
+      # nikad više ne objavljuj APK potpisan nekim drugim ključem
+      - name: Provjera potpisa
+        run: |
+          set -e
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          want=$(cat "$RUNNER_TEMP/key-sha256.txt")
+          for a in out/jukebox.apk out/jukebox-tablet.apk; do
+            got=$("$apksigner" verify --print-certs "$a" | grep -m1 "SHA-256 digest" | sed 's/.*: *//')
+            echo "$a: $got"
+            [ -n "$want" ] && [ "$got" = "$want" ] || { echo "::error::$a nije potpisan stalnim ključem"; exit 1; }
+          done
 
       # Sve povlaštene ovlasti iz manifesta moraju biti na popisu privapp-permissions,
       # inače se box s Jukeboxom kao priv-app aplikacijom ne bi pokrenuo.
@@ -88,4 +128,4 @@ jobs:
             --target "${GITHUB_SHA}" \
             --prerelease \
             --title "Jukebox (zadnja verzija, build ${GITHUB_RUN_NUMBER})" \
-            --notes "Instaliraj jukebox.apk na Android box, a jukebox-tablet.apk (Jukebox Ekran) na tablet. Izrađeno iz grane ${GITHUB_REF_NAME} (${GITHUB_SHA::7})."
+            --notes "Instaliraj jukebox.apk na Android box, a jukebox-tablet.apk (Jukebox Ekran) na tablet. Izrađeno iz grane ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Ključ za potpis (SHA-256): $(cut -c1-16 "$RUNNER_TEMP/key-sha256.txt")… (isti u svakom buildu)."
