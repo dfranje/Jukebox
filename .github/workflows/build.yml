@@ -35,7 +35,7 @@ jobs:
           key: jukebox-debug-keystore-v1
 
       - name: Build
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon :app:testReleaseUnitTest assembleRelease
 
       - name: Pripremi APK
         run: |

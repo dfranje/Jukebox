@@ -56,6 +56,9 @@ class YtMusic(val api: InnerTube) {
     private suspend fun searchMixed(q: String): List<MusicItem> =
         runCatching { YtParser.parseSections(api.search(q)).flatMap { it.items } }.getOrDefault(emptyList())
 
+    suspend fun suggestions(q: String): List<String> =
+        YtParser.parseSuggestions(api.searchSuggestions(q))
+
     suspend fun search(q: String): SearchResults = coroutineScope {
         val songs = async { searchSongs(q) }
         val videos = async { searchVideos(q) }
@@ -236,15 +239,29 @@ class YtMusic(val api: InnerTube) {
             .distinctBy { it.videoId }
     }
 
-    /** Automatski nastavak (kao "radio" na YouTube Musicu), s pjesmama umjesto spotova gdje postoje. */
-    suspend fun autoMix(seed: Track, exclude: Set<String>, limit: Int = 15): List<Track> {
-        val raw = runCatching {
-            YtParser.parseNext(api.next(seed.videoId, playlistId = "RDAMVM" + seed.videoId, songConfig = seed.isSong))
-        }.getOrDefault(emptyList())
+    /** Jedna stranica radija: pjesme (već s verzijom "Pjesma" gdje postoji) i token za sljedeću stranicu. */
+    class RadioPage(val tracks: List<Track>, val continuation: String?)
+
+    /**
+     * Radio (kao na YouTube Musicu) od pjesme [seed]. Bez [continuation] vraća prvu
+     * stranicu; s tokenom iz prethodne stranice vraća sljedeću stranicu istog radija,
+     * pa se radio ne "odmiče" od početne pjesme kao kad bi se svaki put ponovno
+     * pokretao od zadnje pjesme.
+     */
+    suspend fun radioPage(seed: Track, continuation: String? = null): RadioPage {
+        val playlistId = "RDAMVM" + seed.videoId
+        val (raw, next) = YtParser.parseNextPage(
+            if (continuation == null) {
+                api.next(seed.videoId, playlistId = playlistId, params = InnerTube.P_RADIO, songConfig = seed.isSong)
+            } else {
+                api.next(null, playlistId = playlistId, params = InnerTube.P_RADIO, continuation = continuation)
+            },
+        )
         val out = mutableListOf<Track>()
-        val seen = HashSet(exclude)
-        seen.add(seed.videoId)
+        val seen = HashSet<String>()
         for (e in raw) {
+            // radio počinje samom pjesmom (često u drugoj verziji: spot <-> "Pjesma")
+            if (e.primary.videoId == seed.videoId || e.counterpart?.videoId == seed.videoId) continue
             val chosen = when {
                 e.primary.isSong -> e.primary
                 e.counterpart?.isSong == true -> e.counterpart
@@ -258,10 +275,15 @@ class YtMusic(val api: InnerTube) {
             }
             seen.add(chosen.videoId); seen.add(e.primary.videoId)
             out.add(chosen)
-            if (out.size >= limit) break
         }
-        return out
+        return RadioPage(out, next?.takeIf { it.isNotBlank() && it != continuation })
     }
+
+    /** Prva stranica radija od [seed], bez pjesama iz [exclude]. */
+    suspend fun autoMix(seed: Track, exclude: Set<String>, limit: Int = 15): List<Track> =
+        runCatching { radioPage(seed).tracks }.getOrDefault(emptyList())
+            .filter { it.videoId != seed.videoId && it.videoId !in exclude }
+            .take(limit)
 
     // ------------------------------------------------------------ tekst pjesme
 

@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +61,7 @@ import hr.thestala.jukebox.ui.screens.SearchScreen
 import hr.thestala.jukebox.ui.screens.SettingsScreen
 import hr.thestala.jukebox.ui.screens.TopHitsScreen
 import hr.thestala.jukebox.ui.theme.JB
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /**
@@ -129,11 +131,17 @@ fun JukeboxRoot(state: AppState) {
             enter = slideInVertically { it },
             exit = slideOutVertically { it },
         ) {
+            val suggestions = rememberSuggestions(state)
             JukeboxKeyboard(
                 value = state.query,
                 onChange = { state.query = it.take(80) },
                 onDone = { state.keyboardVisible = false },
                 onHide = { state.keyboardVisible = false },
+                suggestions = suggestions,
+                onSuggestion = {
+                    state.query = it
+                    state.keyboardVisible = false
+                },
                 modifier = Modifier
                     .width(1300.dp)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
@@ -192,4 +200,27 @@ private fun ScreenContent(state: AppState, screen: Screen) {
         Screen.Bluetooth -> BluetoothScreen(state)
         Screen.Apps -> AppsScreen(state)
     }
+}
+
+/** Prijedlozi YouTube Musica za tražilicu glazbe (s malim zastojem dok se tipka). */
+@Composable
+private fun rememberSuggestions(state: AppState): List<String> {
+    val q = state.query.trim()
+    val music = state.searchMode == SearchMode.MUSIC
+    val list by produceState(emptyList<String>(), q, music) {
+        if (!music || q.length < 2) {
+            value = emptyList()
+            return@produceState
+        }
+        delay(250)
+        val res = try {
+            state.c.repo.suggestions(q)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        value = res.filterNot { it.equals(q, ignoreCase = true) }.take(6)
+    }
+    return list
 }

@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +63,8 @@ fun JukeboxKeyboard(
     onHide: () -> Unit,
     modifier: Modifier = Modifier,
     doneLabel: String = "Traži",
+    suggestions: List<String> = emptyList(),
+    onSuggestion: (String) -> Unit = {},
 ) {
     var shift by remember { mutableStateOf(false) }
     val current by rememberUpdatedState(value)
@@ -79,6 +83,15 @@ fun JukeboxKeyboard(
             .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // prijedlozi YouTube Musica dok se tipka (s kvačicama, ispravnim imenima …)
+        if (suggestions.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                for (s in suggestions) Suggestion(s) { onSuggestion(s) }
+            }
+        }
         ROWS.forEachIndexed { r, row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (r == 3) {
@@ -141,6 +154,25 @@ private fun RowScope.Key(
                 Text(label, style = ts(if (small) 19.sp else 25.sp, FontWeight.Medium), maxLines = 1)
             }
         }
+    }
+}
+
+@Composable
+private fun Suggestion(text: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(30.dp)
+    Row(
+        Modifier
+            .height(54.dp)
+            .clip(shape)
+            .background(JB.Button)
+            .border(1.dp, JB.Accent.copy(alpha = 0.55f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = JB.Accent, modifier = Modifier.size(22.dp))
+        Box(Modifier.width(10.dp))
+        Text(text, style = ts(21.sp, FontWeight.Medium), maxLines = 1)
     }
 }
 

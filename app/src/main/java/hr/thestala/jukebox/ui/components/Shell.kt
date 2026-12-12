@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Equalizer
@@ -90,7 +91,7 @@ fun TopBar(state: AppState) {
         SearchPill(state, Modifier.width(847.dp).height(72.dp))
         Spacer(Modifier.weight(1f))
         BtIndicator(state)
-        Clock()
+        Clock(state)
         Spacer(Modifier.width(26.dp))
         Box(Modifier.width(1.dp).height(58.dp).background(JB.Line))
         Spacer(Modifier.width(24.dp))
@@ -171,24 +172,45 @@ private val DAYS = listOf("Ned", "Pon", "Uto", "Sri", "Čet", "Pet", "Sub")
 private val MONTHS = listOf("sij", "velj", "ožu", "tra", "svi", "lip", "srp", "kol", "ruj", "lis", "stu", "pro")
 
 @Composable
-private fun Clock() {
+private fun Clock(state: AppState) {
     var now by remember { mutableStateOf(Calendar.getInstance()) }
-    LaunchedEffect(Unit) {
+    val sleep by state.c.player.sleep.collectAsState()
+    LaunchedEffect(sleep) {
         while (true) {
             now = Calendar.getInstance()
-            delay(1000L * (60 - now.get(Calendar.SECOND)).coerceIn(1, 60))
+            // dok odbrojava kraj večeri, osvježavaj češće
+            delay(if (sleep.at > 0) 5_000L else 1000L * (60 - now.get(Calendar.SECOND)).coerceIn(1, 60))
         }
     }
-    Column(horizontalAlignment = Alignment.End) {
+    Column(horizontalAlignment = Alignment.End, modifier = Modifier.tap { if (sleep.active) state.goRoot(Screen.Settings) }) {
         Text(
             "%02d:%02d".format(now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE)),
             style = ts(38.sp, FontWeight.Bold),
         )
-        Text(
-            "${DAYS[now.get(Calendar.DAY_OF_WEEK) - 1]}, ${now.get(Calendar.DAY_OF_MONTH)}. ${MONTHS[now.get(Calendar.MONTH)]}",
-            style = ts(18.sp, color = Color(0xFFBCBCD0)),
-        )
+        val sleepText = sleepLabel(sleep)
+        if (sleepText != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Bedtime, null, tint = JB.Cyan, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(sleepText, style = ts(18.sp, FontWeight.SemiBold, color = JB.Cyan), maxLines = 1)
+            }
+        } else {
+            Text(
+                "${DAYS[now.get(Calendar.DAY_OF_WEEK) - 1]}, ${now.get(Calendar.DAY_OF_MONTH)}. ${MONTHS[now.get(Calendar.MONTH)]}",
+                style = ts(18.sp, color = Color(0xFFBCBCD0)),
+            )
+        }
     }
+}
+
+/** Kratki opis kraja večeri ("Kraj za 23 min", "Kraj nakon pjesme") ili null kad nije uključen. */
+fun sleepLabel(sleep: hr.thestala.jukebox.player.PlaybackManager.Sleep): String? = when {
+    sleep.afterTrack -> "Kraj nakon pjesme"
+    sleep.at > 0 -> {
+        val min = ((sleep.at - android.os.SystemClock.elapsedRealtime()) / 60_000.0).let { kotlin.math.ceil(it).toInt() }.coerceAtLeast(1)
+        if (min >= 60) "Kraj za ${min / 60} h ${"%02d".format(min % 60)} min" else "Kraj za $min min"
+    }
+    else -> null
 }
 
 // =====================================================================

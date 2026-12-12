@@ -26,8 +26,17 @@ APK se izrađuje automatski (GitHub Actions) nakon svake promjene koda.
   pa „Regija (ex-YU)“ koristi YouTube ljestvicu Srbije; svijet, SAD, UK … po izboru
 - **Žanrovi** (uključujući Domaće, Narodna, Ex-YU rock, Dalmatinska), **Albumi, Playliste, Favoriti**
 - **Radio** – stanice s radio-browser.info (Hrvatska, kategorije, države, pretraga)
-- **Sljedeće na redu** – red čekanja s automatskim nastavkom sličnim pjesmama
-- stapanje pjesama (crossfade), ekranska tipkovnica s č ć ž š đ
+- **Sljedeće na redu** – red čekanja s automatskim nastavkom: kad se red isprazni,
+  nastavlja se radio YouTube Musica od zadnje ručno odabrane pjesme (stranicu po
+  stranicu, pa ne odluta i ne ponavlja se)
+- **Tekst pjesme** – sam se traži dok pjesma svira (vidi [Tekst pjesme](#tekst-pjesme))
+- **Kraj večeri** (Postavke) – glazba se nakon 15 min … 2 h ili kad završi pjesma
+  koja svira polako stiša i stane; preostalo vrijeme piše ispod sata
+- stapanje pjesama (crossfade) koje počinje malo ranije, pa se pjesme stvarno
+  preklope; pjesme s istog albuma idu bez stapanja
+- ekranska tipkovnica s č ć ž š đ i prijedlozima YouTube Musica dok se tipka
+  (npr. „zdravko col“ → „zdravko čolić“)
+- kad nestane interneta, pjesme se ne preskaču: Jukebox pričeka vezu i nastavi
 
 Glazba se pušta preko službenog YouTube playera (skriveni WebView).
 Podaci o pjesmama dolaze s YouTube Musica.
@@ -161,5 +170,6 @@ isključuje se u **Postavke → Tablet zaslon** na boxu.
 - `ui/` – Jetpack Compose sučelje prema dizajnu (1 dp = 1 piksel dizajna širine 1672)
 - `core/lyrics/`, `player/LyricsService.kt` – automatsko traženje teksta pjesme
 - `remote/` – server za tablet (NSD + UDP beacon + TCP, JSON po retku)
+- `app/src/test/` – testovi parsera (`./gradlew :app:testReleaseUnitTest`)
 - `shared/` – kod koji koriste obje aplikacije (protokol, LRC, prikaz teksta)
 - `tablet/` – aplikacija Jukebox Ekran

@@ -1,6 +1,8 @@
 package hr.thestala.jukebox.player
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 import android.util.Log
 import hr.thestala.jukebox.core.model.Station
@@ -10,6 +12,7 @@ import hr.thestala.jukebox.core.yt.YtMusic
 import hr.thestala.jukebox.data.SavedQueue
 import hr.thestala.jukebox.data.SavedQueueEntry
 import hr.thestala.jukebox.data.Store
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -24,6 +27,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -78,6 +82,21 @@ class PlaybackManager(
     private val _queue = MutableStateFlow<List<QueueEntry>>(emptyList())
     val queue: StateFlow<List<QueueEntry>> = _queue
 
+    /**
+     * Kraj večeri: glazba se u zadano vrijeme ([at], elapsedRealtime) ili kad
+     * završi pjesma koja svira ([afterTrack]) polako stiša i stane.
+     * [minutes]: odabrani izbor (za prikaz u postavkama).
+     */
+    data class Sleep(val at: Long = 0L, val afterTrack: Boolean = false, val minutes: Int = 0) {
+        val active: Boolean get() = at > 0L || afterTrack
+    }
+    private val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+    private var netWaitJob: Job? = null
+
+    private val _sleep = MutableStateFlow(Sleep())
+    val sleep: StateFlow<Sleep> = _sleep
+    private var sleepJob: Job? = null
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages
 
@@ -99,7 +118,10 @@ class PlaybackManager(
     private var activeSlot = 0
     private val slotVideo = arrayOfNulls<String>(2)
     private val pendingLoad = arrayOfNulls<Pair<String, Int>>(2)
-    private var pendingFade: Triple<Int, Int, Long>? = null
+    /** Stapanje koje čeka da nova pjesma krene; [oldEndsAt]: kad stara pjesma sama završi (elapsedRealtime). */
+    private data class PendingFade(val from: Int, val to: Int, val ms: Long, val oldEndsAt: Long)
+    private var pendingFade: PendingFade? = null
+    private var crossfadeOldEndsAt = Long.MAX_VALUE
     private var fadeJob: Job? = null
     private var pendingFadeTimeout: Job? = null
     private var playJob: Job? = null
@@ -368,6 +390,10 @@ class PlaybackManager(
 
     private fun advance(t: Transition, finished: Boolean, manual: Boolean = false) {
         val cur = _state.value.current
+        if (cur != null && finished && !manual && _sleep.value.afterTrack) {
+            endAfterTrack(cur, t)
+            return
+        }
         if (cur != null && finished) {
             pushHistory(cur.track)
             val rep = _state.value.repeat
@@ -390,8 +416,11 @@ class PlaybackManager(
         if (seed == null) { stopYoutube(); return }
         _state.update { it.copy(isLoading = true) }
         playJob?.cancel()
+        val fromRadio = cur != null && cur.auto
         playJob = scope.launch {
-            val ok = fillAuto(seed)
+            // ako se nastavak već dohvaća u pozadini, pričekaj ga umjesto da se dohvaća dvaput
+            autoFillJob?.takeIf { it.isActive }?.join()
+            val ok = _queue.value.isNotEmpty() || fillAuto(seed, fromRadio)
             val n = if (ok) takeNext() else null
             if (n != null) beginResolved(n, t) else {
                 say("Red je prazan")
@@ -473,12 +502,12 @@ class PlaybackManager(
             slotVideo[to] = vid
             loadSlot(to, vid, 0)
             activeSlot = to
-            pendingFade = Triple(from, to, fadeMs)
+            pendingFade = PendingFade(from, to, fadeMs, if (t == Transition.CROSSFADE) crossfadeOldEndsAt else Long.MAX_VALUE)
             pendingFadeTimeout?.cancel()
             pendingFadeTimeout = scope.launch {
                 delay(8000)
                 // nova pjesma nije krenula — ne puštaj staru da svira dalje u nedogled
-                pendingFade?.let { (f, _, _) -> web.stop(f); slotVideo[f] = null; pendingFade = null }
+                pendingFade?.let { pf -> web.stop(pf.from); slotVideo[pf.from] = null; pendingFade = null }
                 web.volume(activeSlot, 100)
             }
         } else {
@@ -556,7 +585,7 @@ class PlaybackManager(
         pendingFadeTimeout?.cancel()
         val pf = pendingFade
         if (pf != null) {
-            web.stop(pf.first); slotVideo[pf.first] = null
+            web.stop(pf.from); slotVideo[pf.from] = null
             pendingFade = null
         }
         if (fadeJob?.isActive == true) {
@@ -574,16 +603,41 @@ class PlaybackManager(
         if (!autoContinue) return
         if (_queue.value.isNotEmpty()) return
         if (autoFillJob?.isActive == true) return
-        val seed = _state.value.current?.track ?: return
-        autoFillJob = scope.launch { fillAuto(seed) }
+        val cur = _state.value.current ?: return
+        autoFillJob = scope.launch { fillAuto(cur.track, fromRadio = cur.auto) }
     }
 
-    private suspend fun fillAuto(seed: Track): Boolean {
+    /**
+     * Radio za automatski nastavak. Pamti početnu pjesmu i token sljedeće stranice,
+     * pa se nastavlja isti radio (kao na YouTube Musicu) umjesto da se svaki put
+     * ponovno pokreće od zadnje pjesme i polako odluta.
+     */
+    private class AutoRadio(val seed: Track) {
+        var token: String? = null
+        var started = false
+        val buffer = ArrayDeque<Track>()
+        /** Stranice se preklapaju (svaka ponovi dio prethodne), pa pamti što je već bilo. */
+        val seen = HashSet<String>().apply { add(seed.videoId) }
+    }
+    private var autoRadio: AutoRadio? = null
+
+    /**
+     * Dopuni red sličnim pjesmama. [fromRadio]: pjesma koja svira je došla iz
+     * automatskog nastavka, pa se nastavlja isti radio; inače (ručno odabrana
+     * pjesma) kreće novi radio od nje.
+     */
+    private suspend fun fillAuto(seed: Track, fromRadio: Boolean): Boolean {
         val exclude = HashSet<String>()
         history.take(60).forEach { exclude.add(it.videoId) }
         _queue.value.forEach { exclude.add(it.track.videoId) }
         _state.value.current?.let { exclude.add(it.track.videoId) }
-        var tracks = withTimeoutOrNull(12_000) { yt.autoMix(seed, exclude, limit = 12) }.orEmpty()
+        var radio = autoRadio?.takeIf { fromRadio } ?: AutoRadio(seed).also { autoRadio = it }
+        var tracks = withTimeoutOrNull(20_000) { takeFromRadio(radio, exclude, AUTO_BATCH) }.orEmpty()
+        if (tracks.isEmpty() && radio.seed.videoId != seed.videoId) {
+            // radio je presušio: novi radio od pjesme koja svira
+            radio = AutoRadio(seed).also { autoRadio = it }
+            tracks = withTimeoutOrNull(12_000) { takeFromRadio(radio, exclude, AUTO_BATCH) }.orEmpty()
+        }
         if (tracks.isEmpty()) {
             // zadnja linija obrane: nešto iz domaće povijesti
             tracks = store.history.value.values
@@ -595,12 +649,42 @@ class PlaybackManager(
         return true
     }
 
+    /** Uzmi do [limit] pjesama iz radija; po potrebi dohvati sljedeće stranice (najviše 3 odjednom). */
+    private suspend fun takeFromRadio(r: AutoRadio, exclude: MutableSet<String>, limit: Int): List<Track> {
+        val out = mutableListOf<Track>()
+        var pages = 0
+        while (out.size < limit) {
+            if (r.buffer.isEmpty()) {
+                if (r.started && r.token == null) break // radio nema više stranica
+                if (pages >= 3) break
+                val page = runCatching { yt.radioPage(r.seed, r.token) }
+                    .onFailure { Log.w(TAG, "radio: ${it.message}") }
+                    .getOrNull() ?: break
+                pages++
+                r.started = true
+                r.token = page.continuation
+                page.tracks.forEach { if (r.seen.add(it.videoId)) r.buffer.addLast(it) }
+                if (r.buffer.isEmpty()) continue
+            }
+            val t = r.buffer.removeFirst()
+            if (t.videoId in exclude) continue
+            exclude.add(t.videoId)
+            out.add(t)
+        }
+        return out
+    }
+
     // ---------------------------------------------------------------- greške i nadzor
 
     private fun handleFailure(reason: String) {
         Log.w(TAG, "neuspjeh: $reason (${_state.value.current?.track?.title})")
         val cur = _state.value.current ?: return
         if (playJob?.isActive == true) return
+        if (!online()) {
+            // bez interneta svaka bi pjesma "pukla" — ne preskači cijeli red, pričekaj vezu
+            waitForNetwork(cur)
+            return
+        }
         if (altAttempts < MAX_ALTERNATIVES) {
             altAttempts++
             playJob = scope.launch {
@@ -611,6 +695,36 @@ class PlaybackManager(
                 } else skipBroken()
             }
         } else skipBroken()
+    }
+
+    /**
+     * Ima li box internet. Bez mreže sigurno nema. Android uz to provjerava ima li
+     * mreža stvarno izlaz na internet ("validated"), ali na nekim boxovima ta
+     * provjera nikad ne uspije — zato se na nju oslanja tek kad je na ovom boxu
+     * barem jednom uspjela ([validationWorks]).
+     */
+    private fun online(): Boolean = runCatching {
+        val caps = connectivity?.getNetworkCapabilities(connectivity.activeNetwork) ?: return@runCatching false
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@runCatching false
+        val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        if (validated) validationWorks = true
+        validated || !validationWorks
+    }.getOrDefault(true)
+    private var validationWorks = false
+
+    private fun waitForNetwork(cur: QueueEntry) {
+        if (netWaitJob?.isActive == true) return
+        say("Nema interneta — čekam vezu")
+        _state.update { it.copy(isLoading = true) }
+        netWaitJob = scope.launch {
+            while (!online()) delay(3000)
+            delay(1500)
+            val s = _state.value
+            if (s.source == Source.YOUTUBE && s.current?.id == cur.id && !userPaused) {
+                say("Internet je opet tu")
+                beginOnSlot(cur, Transition.CUT)
+            }
+        }
     }
 
     private fun skipBroken() {
@@ -628,7 +742,7 @@ class PlaybackManager(
     private fun watchdog() {
         val s = _state.value
         if (s.source != Source.YOUTUBE || s.current == null || userPaused || !foreground) return
-        if (playJob?.isActive == true) return
+        if (playJob?.isActive == true || netWaitJob?.isActive == true) return
         val t = now()
         if (t < recoveryUntil) return
         if (recoveryUntil != 0L) {
@@ -686,9 +800,11 @@ class PlaybackManager(
         lastYtState = state
         when (state) {
             YtWebPlayer.PLAYING -> {
-                pendingFade?.let { (from, to, ms) ->
+                pendingFade?.let { pf ->
                     pendingFade = null
-                    runFade(from, to, ms)
+                    // stapanje traje koliko je zadano, ali ne dulje nego što staroj pjesmi još ostaje
+                    val left = pf.oldEndsAt - SystemClock.elapsedRealtime()
+                    runFade(pf.from, pf.to, min(pf.ms, left).coerceAtLeast(1000L))
                 }
                 _state.update { it.copy(isPlaying = true, isLoading = false) }
             }
@@ -734,6 +850,7 @@ class PlaybackManager(
             if (position > 1.0 && !startedOk) {
                 startedOk = true
                 nudged = false
+                if (!validationWorks) online() // zapamti radi li provjera mreže na ovom boxu
             }
             if (position > 8.0) {
                 failuresInRow = 0
@@ -756,13 +873,114 @@ class PlaybackManager(
                 isPlaying = if (userPaused) false else it.isPlaying,
             )
         }
+        // Stapanje kreće malo prije (CROSSFADE_LEAD_SEC) da se nova pjesma stigne
+        // učitati, pa se pjesme stvarno preklope koliko je zadano.
         val cf = crossfadeSec
         if (cf > 0 && !crossfadeTriggered && !userPaused && state == YtWebPlayer.PLAYING &&
-            d > cf * 2 + 5 && d - position <= cf
+            d >= max(20, cf * 3) && d - position <= cf + CROSSFADE_LEAD_SEC && crossfadeFits(cur)
         ) {
             crossfadeTriggered = true
+            crossfadeOldEndsAt = SystemClock.elapsedRealtime() + ((d - position) * 1000).toLong()
             advance(Transition.CROSSFADE, finished = true)
         }
+    }
+
+    /**
+     * Ne stapaj pjesme s istog albuma (albumi često idu bez pauze, jedna pjesma
+     * prelazi u drugu) ni kad je uključeno ponavljanje jedne pjesme.
+     */
+    private fun crossfadeFits(cur: QueueEntry?): Boolean {
+        if (_state.value.repeat == Repeat.ONE) return false
+        val next = _queue.value.firstOrNull() ?: return true
+        val a = cur?.track?.album?.browseId ?: return true
+        return a != next.track.album?.browseId
+    }
+
+    // ---------------------------------------------------------------- kraj večeri
+
+    /** Glazba se polako stiša i stane za [minutes] minuta. */
+    fun sleepIn(minutes: Int) {
+        sleepJob?.cancel()
+        val at = SystemClock.elapsedRealtime() + minutes * 60_000L
+        _sleep.value = Sleep(at = at, minutes = minutes)
+        sleepJob = scope.launch {
+            delay((at - SystemClock.elapsedRealtime() - SLEEP_FADE_MS).coerceAtLeast(0L))
+            fadeOutAndStop(SLEEP_FADE_MS)
+            _sleep.value = Sleep()
+            say("Kraj večeri — glazba je zaustavljena")
+        }
+    }
+
+    /** Glazba stane kad završi pjesma koja svira (radio se stiša i stane odmah). */
+    fun sleepAfterTrack() {
+        sleepJob?.cancel()
+        if (_state.value.source == Source.RADIO) {
+            sleepIn(0)
+            return
+        }
+        _sleep.value = Sleep(afterTrack = true, minutes = -1)
+    }
+
+    fun cancelSleep() {
+        sleepJob?.cancel()
+        _sleep.value = Sleep()
+    }
+
+    /** Pjesma je (gotovo) završila, a uključeno je "nakon ove pjesme": stiša se do kraja i stane. */
+    private fun endAfterTrack(cur: QueueEntry, t: Transition) {
+        crossfadeTriggered = true
+        val left = if (t == Transition.CROSSFADE) crossfadeOldEndsAt - SystemClock.elapsedRealtime() else 0L
+        sleepJob?.cancel()
+        sleepJob = scope.launch {
+            if (left > 1500) fadeOutAndStop(left - 500)
+            _sleep.value = Sleep()
+            // pjesma je gotova: sljedeći "Pusti" kreće od sljedeće pjesme u redu
+            pushHistory(cur.track)
+            stopYoutube()
+            say("Kraj večeri — glazba je zaustavljena")
+        }
+    }
+
+    /**
+     * Polako stišaj (krivulja cos, bez naglog pada na kraju) pa zaustavi ono što svira.
+     * Ako se prekine (npr. timer otkazan), glasnoća se vraća.
+     */
+    private suspend fun fadeOutAndStop(ms: Long) {
+        val s = _state.value
+        if (!s.isPlaying) return
+        val steps = max(1, (ms / 100).toInt())
+        if (s.source == Source.RADIO) {
+            radioFadeJob?.cancel()
+            val start = radio.volume
+            try {
+                for (i in 1..steps) {
+                    radio.setVolume((start * cos(i.toDouble() / steps * PI / 2)).toFloat())
+                    delay(ms / steps)
+                }
+                delay(800)
+            } catch (e: CancellationException) {
+                radio.setVolume(start)
+                throw e
+            }
+            stopRadio()
+            return
+        }
+        finishFadeNow()
+        crossfadeTriggered = true // bez stapanja dok se stišava
+        try {
+            for (i in 1..steps) {
+                web.volume(activeSlot, (cos(i.toDouble() / steps * PI / 2) * 100).roundToInt())
+                delay(ms / steps)
+            }
+            delay(800)
+        } catch (e: CancellationException) {
+            web.volume(activeSlot, 100)
+            throw e
+        }
+        userPaused = true
+        web.pause(activeSlot)
+        web.volume(activeSlot, 100)
+        _state.update { it.copy(isPlaying = false) }
     }
 
     override fun onApiError() {
@@ -894,5 +1112,8 @@ class PlaybackManager(
         private const val STALL_NUDGE_MS = 8_000L
         private const val STALL_TIMEOUT_MS = 25_000L
         private const val PREKID_FADE_MS = 4000
+        private const val AUTO_BATCH = 12
+        private const val CROSSFADE_LEAD_SEC = 3
+        private const val SLEEP_FADE_MS = 12_000L
     }
 }

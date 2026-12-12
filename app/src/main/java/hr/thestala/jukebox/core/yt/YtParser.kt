@@ -382,8 +382,19 @@ object YtParser {
     /** Jedna stavka iz "next" odgovora: glavna verzija i, ako postoji, druga verzija (pjesma <-> video). */
     data class NextEntry(val primary: Track, val counterpart: Track?)
 
-    fun parseNext(root: JsonElement?): List<NextEntry> {
-        val panel = root.findFirst("playlistPanelRenderer") ?: return emptyList()
+    fun parseNext(root: JsonElement?): List<NextEntry> = parseNextPage(root).first
+
+    /** Stavke "next" odgovora (prve stranice ili nastavka) i token za sljedeću stranicu radija. */
+    fun parseNextPage(root: JsonElement?): Pair<List<NextEntry>, String?> {
+        val panel = root["continuationContents"]["playlistPanelContinuation"]
+            ?: root.findFirst("playlistPanelRenderer")
+            ?: return emptyList<NextEntry>() to null
+        val cont = panel["continuations"][0]
+        val token = (cont["nextRadioContinuationData"] ?: cont["nextContinuationData"])["continuation"].str()
+        return panelEntries(panel) to token
+    }
+
+    private fun panelEntries(panel: JsonElement): List<NextEntry> {
         return panel["contents"].list().mapNotNull { c ->
             val wrapper = c["playlistPanelVideoWrapperRenderer"]
             if (wrapper != null) {
@@ -409,6 +420,12 @@ object YtParser {
             val id = be["browseId"].str() ?: return@mapNotNull null
             if (title.isEmpty()) null else GenreCategory(title, id, be["params"].str())
         }
+
+    /** Tekstualni prijedlozi iz "music/get_search_suggestions" (prva sekcija odgovora). */
+    fun parseSuggestions(root: JsonElement?): List<String> =
+        root["contents"][0].findAll("searchSuggestionRenderer")
+            .mapNotNull { it["suggestion"].text().trim().takeIf { t -> t.isNotEmpty() } }
+            .distinctBy { it.lowercase() }
 
     fun visitorData(root: JsonElement?): String? = root["responseContext"]["visitorData"].str()
 

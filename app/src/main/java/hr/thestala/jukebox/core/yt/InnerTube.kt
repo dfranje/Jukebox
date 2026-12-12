@@ -93,6 +93,10 @@ class InnerTube(
         throw lastError ?: IOException("InnerTube $endpoint nedostupan")
     }
 
+    /** Prijedlozi dok se tipka (kao u tražilici YouTube Musica). */
+    suspend fun searchSuggestions(input: String): JsonElement =
+        post("music/get_search_suggestions", mapOf("input" to JsonPrimitive(input)))
+
     suspend fun search(query: String, params: String? = null): JsonElement = post(
         "search",
         buildMap {
@@ -112,20 +116,26 @@ class InnerTube(
         },
     )
 
+    /**
+     * "next" (red reprodukcije). S [continuation] vraća sljedeću stranicu istog
+     * radija ("continuationContents.playlistPanelContinuation").
+     */
     suspend fun next(
-        videoId: String,
+        videoId: String?,
         playlistId: String? = null,
         params: String? = null,
         songConfig: Boolean = false,
+        continuation: String? = null,
     ): JsonElement = post(
         "next",
         buildMap {
-            put("videoId", JsonPrimitive(videoId))
+            videoId?.let { put("videoId", JsonPrimitive(it)) }
             put("isAudioOnly", JsonPrimitive(true))
             put("enablePersistentPlaylistPanel", JsonPrimitive(true))
             put("tunerSettingValue", JsonPrimitive("AUTOMIX_SETTING_NORMAL"))
             playlistId?.let { put("playlistId", JsonPrimitive(it)) }
             params?.let { put("params", JsonPrimitive(it)) }
+            continuation?.let { put("continuation", JsonPrimitive(it)) }
             if (songConfig) {
                 put(
                     "watchEndpointMusicSupportedConfigs",
@@ -148,6 +158,8 @@ class InnerTube(
         // filtri pretrage (iz ytmusicapi)
         const val P_SONGS = "EgWKAQIIAWoMEA4QChADEAQQCRAF"
         const val P_VIDEOS = "EgWKAQIQAWoMEA4QChADEAQQCRAF"
+        // "next" kao radio (kao ytmusicapi get_watch_playlist(radio=True))
+        const val P_RADIO = "wAEB"
         const val P_ALBUMS = "EgWKAQIYAWoMEA4QChADEAQQCRAF"
         const val P_ARTISTS = "EgWKAQIgAWoMEA4QChADEAQQCRAF"
         const val P_FEATURED_PLAYLISTS = "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU="

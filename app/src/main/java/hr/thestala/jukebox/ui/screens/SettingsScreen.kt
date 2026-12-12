@@ -43,9 +43,13 @@ import kotlinx.coroutines.launch
 import hr.thestala.jukebox.ui.AppState
 import hr.thestala.jukebox.ui.ConfirmRequest
 import hr.thestala.jukebox.ui.components.Chip
+import hr.thestala.jukebox.ui.components.sleepLabel
+import hr.thestala.jukebox.player.PlaybackManager
 import hr.thestala.jukebox.ui.components.PillButton
 import hr.thestala.jukebox.ui.theme.JB
 import hr.thestala.jukebox.ui.theme.ts
+
+private val SLEEP_CHOICES = listOf(15 to "15 min", 30 to "30 min", 60 to "1 h", 90 to "1,5 h", 120 to "2 h")
 
 private val ORIGINS = listOf(
     "" to "Adresa aplikacije (zadano)",
@@ -66,6 +70,28 @@ fun SettingsScreen(state: AppState) {
 
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { PageTitle(state, "Postavke", "Jukebox ${BuildConfig.VERSION_NAME}") }
+
+        item {
+            val sleep by state.c.player.sleep.collectAsState()
+            val ps by state.c.player.state.collectAsState()
+            val label = sleepLabel(sleep)
+            SettingCard(
+                "Kraj večeri",
+                when {
+                    sleep.afterTrack -> "Glazba se stiša i stane kad završi pjesma koja svira. Red čekanja ostaje za sljedeći put."
+                    label != null -> "$label: glazba se polako stiša i stane. Red čekanja ostaje za sljedeći put."
+                    else -> "Glazba se u odabrano vrijeme polako stiša i stane, umjesto da naglo utihne."
+                },
+            ) {
+                Chip("Isključeno", !sleep.active) { state.c.player.cancelSleep() }
+                if (ps.source != PlaybackManager.Source.RADIO) {
+                    Chip("Nakon ove pjesme", sleep.afterTrack) { state.c.player.sleepAfterTrack() }
+                }
+                for ((min, text) in SLEEP_CHOICES) {
+                    Chip(text, sleep.at > 0 && sleep.minutes == min) { state.c.player.sleepIn(min) }
+                }
+            }
+        }
 
         item {
             SettingCard(
@@ -184,7 +210,7 @@ fun SettingsScreen(state: AppState) {
         }
 
         item {
-            SettingCard("Stapanje pjesama (crossfade)", "Koliko sekundi se kraj jedne pjesme stapa s početkom sljedeće.") {
+            SettingCard("Stapanje pjesama (crossfade)", "Koliko sekundi se kraj jedne pjesme stapa s početkom sljedeće. Pjesme s istog albuma idu jedna za drugom bez stapanja.") {
                 for (sec in listOf(0, 3, 5, 8, 10, 12, 15)) {
                     Chip(if (sec == 0) "Isključeno" else "$sec s", settings.crossfadeSec == sec) {
                         store.updateSettings { it.copy(crossfadeSec = sec) }

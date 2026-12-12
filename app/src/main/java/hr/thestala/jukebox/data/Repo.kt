@@ -58,6 +58,9 @@ class Repo(val yt: YtMusic, val radio: RadioBrowser, val store: Store) {
     // ---------------------------------------------------------------- YouTube Music
     suspend fun search(q: String): SearchResults = cached("search:${q.lowercase()}", 20 * MIN) { yt.search(q) }
 
+    /** Prijedlozi dok se tipka (npr. "zdravko col" -> "zdravko čolić"). */
+    suspend fun suggestions(q: String): List<String> = cached("sugg:${q.lowercase()}", 30 * MIN) { yt.suggestions(q) }
+
     suspend fun topHits(): Pair<String, List<Track>> = cached("top:$country", 3 * HOUR) {
         val (title, tracks) = yt.topHits(country)
         val shown = if (country == ExYu.REGION_CHART) "Regija (ex-YU) · $title" else title
