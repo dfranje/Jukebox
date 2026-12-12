@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import hr.thestala.jukebox.shared.Updater
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
@@ -192,7 +193,7 @@ private fun T(
 // ---------------------------------------------------------------- korijen
 
 @Composable
-fun TabletApp(link: BoxLink, videoProvider: () -> TabletVideo) {
+fun TabletApp(link: BoxLink, updater: Updater, videoProvider: () -> TabletVideo) {
     val ui by link.ui.collectAsState()
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -212,7 +213,7 @@ fun TabletApp(link: BoxLink, videoProvider: () -> TabletVideo) {
                 val landscape = wPx >= hPx
                 val d = if (landscape) minOf(wPx / 1000f, hPx / 600f) else minOf(wPx / 600f, hPx / 1000f)
                 CompositionLocalProvider(LocalDensity provides Density(d.coerceAtLeast(0.4f), 1f)) {
-                    Screen(ui, link, videoProvider, landscape)
+                    Screen(ui, link, updater, videoProvider, landscape)
                 }
             }
         }
@@ -220,7 +221,7 @@ fun TabletApp(link: BoxLink, videoProvider: () -> TabletVideo) {
 }
 
 @Composable
-private fun Screen(ui: BoxLink.Ui, link: BoxLink, videoProvider: () -> TabletVideo, landscape: Boolean) {
+private fun Screen(ui: BoxLink.Ui, link: BoxLink, updater: Updater, videoProvider: () -> TabletVideo, landscape: Boolean) {
     var showSettings by remember { mutableStateOf(false) }
     val now = rememberNow(1000)
     val st = ui.state
@@ -258,8 +259,26 @@ private fun Screen(ui: BoxLink.Ui, link: BoxLink, videoProvider: () -> TabletVid
                 T("Veza s Jukeboxom prekinuta — ponovno spajanje…", 15.sp, FontWeight.SemiBold)
             }
         }
+        // nova verzija se preuzima / instalira
+        val up by updater.status.collectAsState()
+        if (up.phase == Updater.Phase.DOWNLOADING || up.phase == Updater.Phase.INSTALLING) {
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = 14.dp)
+                    .clip(RoundedCornerShape(50)).background(Color(0xE6201A2E))
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(14.dp), color = C.Accent, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp))
+                T(
+                    if (up.phase == Updater.Phase.DOWNLOADING) "Preuzimam novu verziju ${up.latestName}… ${(up.progress * 100).toInt()} %"
+                    else "Instaliram novu verziju ${up.latestName}…",
+                    14.sp, FontWeight.SemiBold,
+                )
+            }
+        }
     }
-    if (showSettings) SettingsDialog(link, ui) { showSettings = false }
+    if (showSettings) SettingsDialog(link, ui, updater) { showSettings = false }
 }
 
 // ---------------------------------------------------------------- zajednički dijelovi
@@ -785,8 +804,10 @@ private fun NoLyrics(st: RemoteState) {
 // ---------------------------------------------------------------- postavke
 
 @Composable
-private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, onClose: () -> Unit) {
+private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, onClose: () -> Unit) {
     var text by remember { mutableStateOf(link.sessionHost ?: link.manualHost) }
+    val up by updater.status.collectAsState()
+    val needsPermission = remember(up.phase) { updater.needsInstallPermission() }
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = C.Panel,
@@ -816,6 +837,27 @@ private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, onClose: () -> Unit) {
                     },
                     14.sp, color = C.Text3,
                 )
+                Spacer(Modifier.height(16.dp))
+                T(
+                    "Verzija ${updater.currentName} · " + when (up.phase) {
+                        Updater.Phase.CHECKING -> "provjeravam ima li nova…"
+                        Updater.Phase.UP_TO_DATE -> "najnovija"
+                        Updater.Phase.DOWNLOADING -> "preuzimam ${up.latestName}… ${(up.progress * 100).toInt()} %"
+                        Updater.Phase.READY -> "preuzeta je ${up.latestName}" + (up.error?.let { " ($it)" } ?: "")
+                        Updater.Phase.INSTALLING -> "instaliram ${up.latestName}…"
+                        Updater.Phase.ERROR -> up.error ?: "nadogradnja nije uspjela"
+                        Updater.Phase.IDLE -> "nove verzije se instaliraju same"
+                    },
+                    14.sp, color = C.Text3,
+                )
+                Row {
+                    TextButton(onClick = { updater.checkNow(installAfter = true) }) {
+                        Text(if (up.phase == Updater.Phase.READY) "Instaliraj sada" else "Provjeri nadogradnju")
+                    }
+                    if (needsPermission) {
+                        TextButton(onClick = { updater.openInstallPermission() }) { Text("Dopusti instaliranje") }
+                    }
+                }
             }
         },
         confirmButton = {

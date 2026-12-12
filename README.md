@@ -13,9 +13,29 @@ Glazba s YouTubea (uvijek prvo verzija **„Pjesma“**, a video verzija samo ka
    (može se upisati i u aplikaciju *Downloader* na boxu, ili APK prebaciti USB stickom).
 2. Dopusti instalaciju iz nepoznatih izvora (box to sam ponudi) i instaliraj.
 3. Svaka nova verzija instalira se preko stare; favoriti i playliste ostaju.
+   Nakon prve instalacije nove verzije dolaze same (vidi [Nadogradnja](#nadogradnja)).
 4. Za tablet uz box: `jukebox-tablet.apk` (vidi [Tablet: Jukebox Ekran](#tablet-jukebox-ekran)).
 
 APK se izrađuje automatski (GitHub Actions) nakon svake promjene koda.
+
+### Nadogradnja
+
+Jukebox i Jukebox Ekran sami provjeravaju ima li na GitHubu nova verzija
+(pri pokretanju i svakih sat vremena), preuzmu je, provjere da je datoteka
+ispravna (SHA-256) i instaliraju je:
+
+- **Jukebox (box)**: instalira se sam tek kad glazba ne svira barem 10 minuta
+  i Jukebox je na ekranu, jer se pri instalaciji ponovno pokrene. Ručno:
+  **Postavke → Nadogradnja → Provjeri sada / Instaliraj sada**. Tamo se
+  automatska nadogradnja može i isključiti (**Ručno**).
+- **Jukebox Ekran (tablet)**: instalira se sam dok je otvoren. Ručno:
+  dodir na postavke (adresa) → **Provjeri nadogradnju**.
+
+Na Androidu 12 i novijem instalacija ide sama, bez ikakvog pitanja. Na
+starijim Androidima Android pokaže svoj prozor **Instaliraj** (na rootanom
+boxu ide sama). Prvi put Android može tražiti da se Jukeboxu dopusti
+instaliranje aplikacija (gumb **Dopusti instaliranje**). Android sam
+provjerava da je nova verzija potpisana istim ključem kao instalirana.
 
 ### Ključ za potpis (jednom)
 

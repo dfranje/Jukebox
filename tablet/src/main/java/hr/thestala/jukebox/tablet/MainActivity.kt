@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import hr.thestala.jukebox.shared.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +23,8 @@ class MainActivity : ComponentActivity() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var link: BoxLink
+    private lateinit var updater: Updater
+    @Volatile private var resumed = false
     private var videoOrNull: TabletVideo? = null
 
     /** WebView se stvara tek kad zatreba (utišani video uz tekst). */
@@ -38,7 +41,16 @@ class MainActivity : ComponentActivity() {
         applyIntent(intent)
         link.start()
 
-        setContent { TabletApp(link, videoProvider = { video }) }
+        // nove verzije s GitHuba: instaliraju se same dok je Jukebox Ekran otvoren
+        updater = Updater(
+            this,
+            scope,
+            currentVersion = BuildConfig.VERSION_CODE,
+            quietMs = 60_000L,
+            canAutoInstall = { resumed },
+        ).also { it.start() }
+
+        setContent { TabletApp(link, updater, videoProvider = { video }) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -69,12 +81,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
         videoOrNull?.stop()
     }
 
     override fun onDestroy() {
+        updater.stop()
         link.stop()
         scope.cancel()
         videoOrNull?.destroy()

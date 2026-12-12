@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import android.provider.Settings as AndroidSettings
 import hr.thestala.jukebox.BuildConfig
 import hr.thestala.jukebox.remote.DisplayServer
+import hr.thestala.jukebox.shared.Updater
 import hr.thestala.jukebox.system.BtAmp
 import hr.thestala.jukebox.system.Root
 import hr.thestala.jukebox.system.SystemTools
@@ -93,6 +95,40 @@ fun SettingsScreen(state: AppState) {
                         if (!SystemTools.open(ctx, h.intent)) state.toast("${h.label} se ne može otvoriti")
                     }
                 }
+            }
+        }
+
+        item {
+            // nove verzije s GitHuba (box i tablet se nadograđuju sami)
+            val u = state.c.updater
+            val up by u.status.collectAsState()
+            val needsPermission = remember(state.systemTick, up.phase) { u.needsInstallPermission() }
+            val checked = remember(up.checkedAt) {
+                if (up.checkedAt > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(up.checkedAt)) else null
+            }
+            val text = when (up.phase) {
+                Updater.Phase.CHECKING -> "Provjeravam ima li nova verzija…"
+                Updater.Phase.UP_TO_DATE -> "Ovo je najnovija verzija" + (checked?.let { " (provjereno u $it)" } ?: "") + "."
+                Updater.Phase.DOWNLOADING -> "Preuzimam verziju ${up.latestName}… ${(up.progress * 100).toInt()} %"
+                Updater.Phase.READY -> "Verzija ${up.latestName} je preuzeta. " +
+                    (up.error?.let { "$it. " } ?: "") +
+                    (if (settings.autoUpdate) "Instalirat će se sama kad glazba ne svira barem 10 minuta." else "Instaliraj je kad ti odgovara.")
+                Updater.Phase.INSTALLING -> "Instaliram verziju ${up.latestName}… Jukebox će se sam ponovno pokrenuti."
+                Updater.Phase.ERROR -> up.error ?: "Nadogradnja nije uspjela."
+                Updater.Phase.IDLE ->
+                    if (settings.autoUpdate) "Nove verzije se same preuzimaju s GitHuba i instaliraju kad glazba ne svira."
+                    else "Automatske nadogradnje su isključene."
+            }
+            SettingCard("Nadogradnja", "Instalirana verzija ${u.currentName}. $text") {
+                if (up.phase == Updater.Phase.READY) {
+                    PillButton("Instaliraj sada", Icons.Rounded.SystemUpdate, primary = true) { u.installNow() }
+                }
+                PillButton("Provjeri sada", Icons.Rounded.Refresh) { u.checkNow() }
+                if (needsPermission) {
+                    PillButton("Dopusti instaliranje", Icons.Rounded.Security) { u.openInstallPermission() }
+                }
+                Chip("Automatski", settings.autoUpdate) { store.updateSettings { it.copy(autoUpdate = true) } }
+                Chip("Ručno", !settings.autoUpdate) { store.updateSettings { it.copy(autoUpdate = false) } }
             }
         }
 

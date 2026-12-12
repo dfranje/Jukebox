@@ -84,6 +84,21 @@ jobs:
             [ -n "$want" ] && [ "$got" = "$want" ] || { echo "::error::$a nije potpisan stalnim ključem"; exit 1; }
           done
 
+      # Opis verzije za automatsku nadogradnju u aplikacijama (shared/.../Updater.kt)
+      - name: version.json
+        run: |
+          set -e
+          entry() { printf '"%s": {"file": "%s", "sha256": "%s", "size": %s}' "$1" "$2" "$(sha256sum "out/$2" | cut -d' ' -f1)" "$(stat -c%s "out/$2")"; }
+          {
+            printf '{"versionCode": %s, "versionName": "1.0.%s", "commit": "%s", "apks": {' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}"
+            entry hr.thestala.jukebox jukebox.apk
+            printf ', '
+            entry hr.thestala.jukebox.tablet jukebox-tablet.apk
+            printf '}}\n'
+          } > out/version.json
+          cat out/version.json
+          python3 -c "import json; d=json.load(open('out/version.json')); assert d['versionCode'] > 0 and len(d['apks']) == 2"
+
       # Sve povlaštene ovlasti iz manifesta moraju biti na popisu privapp-permissions,
       # inače se box s Jukeboxom kao priv-app aplikacijom ne bi pokrenuo.
       - name: Provjera popisa povlaštenih ovlasti
@@ -129,3 +144,5 @@ jobs:
             --prerelease \
             --title "Jukebox (zadnja verzija, build ${GITHUB_RUN_NUMBER})" \
             --notes "Instaliraj jukebox.apk na Android box, a jukebox-tablet.apk (Jukebox Ekran) na tablet. Izrađeno iz grane ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Ključ za potpis (SHA-256): $(cut -c1-16 "$RUNNER_TEMP/key-sha256.txt")… (isti u svakom buildu)."
+          # version.json zadnji: aplikacije ga vide tek kad su APK-ovi već na mjestu
+          gh release upload jukebox-latest out/version.json

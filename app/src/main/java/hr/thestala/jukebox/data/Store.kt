@@ -51,6 +51,8 @@ data class AppSettings(
     val boxName: String = "Jukebox",
     /** box objavljuje što svira tabletu na lokalnoj mreži */
     val tabletDisplay: Boolean = true,
+    /** nove verzije s GitHuba se same preuzimaju i instaliraju (kad glazba ne svira) */
+    val autoUpdate: Boolean = true,
 )
 
 @Serializable

@@ -14,10 +14,13 @@ import hr.thestala.jukebox.data.Store
 import hr.thestala.jukebox.player.LyricsService
 import hr.thestala.jukebox.player.PlaybackManager
 import hr.thestala.jukebox.remote.DisplayServer
+import hr.thestala.jukebox.shared.Updater
 import hr.thestala.jukebox.system.BtAmp
+import hr.thestala.jukebox.system.Root
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
@@ -63,4 +66,38 @@ class AppContainer(app: Application) {
     val lyricsSvc = LyricsService(appScope, player, lyrics, store)
     /** Tablet (Jukebox Ekran) na istoj mreži prikazuje što svira. */
     val display = DisplayServer(app, appScope, player, lyricsSvc, store).also { it.bind() }
+
+    /**
+     * Nove verzije s GitHuba. Instaliraju se same tek kad glazba ne svira barem
+     * 10 minuta (instalacija ponovno pokrene Jukebox), ili ručno u Postavkama.
+     */
+    val updater = Updater(
+        app,
+        appScope,
+        currentVersion = BuildConfig.VERSION_CODE,
+        quietMs = 10 * 60_000L,
+        // samo dok je Jukebox na ekranu (na starijim Androidima tada može pokazati prozor "Instaliraj")
+        canAutoInstall = {
+            val s = player.state.value
+            player.foreground && !s.isPlaying && !s.isLoading
+        },
+        rootInstall = { f ->
+            val r = Root.run(
+                """
+                t=/data/local/tmp/jukebox-update.apk
+                cp '${f.absolutePath}' "${'$'}t" && chmod 644 "${'$'}t" && pm install -r "${'$'}t"
+                r=${'$'}?
+                rm -f "${'$'}t"
+                exit ${'$'}r
+                """.trimIndent(),
+                timeoutMs = 180_000,
+            )
+            r.ok && r.out.contains("Success")
+        },
+        onMessage = { player.announce(it) },
+    ).also { u ->
+        u.auto = store.settings.value.autoUpdate
+        appScope.launch { store.settings.collect { u.auto = it.autoUpdate } }
+        u.start()
+    }
 }
