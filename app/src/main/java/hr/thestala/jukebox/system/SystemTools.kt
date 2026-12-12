@@ -97,6 +97,74 @@ object SystemTools {
         return out.values.sortedBy { it.label.lowercase() }
     }
 
+    /**
+     * Sve što se može otvoriti iz izbornika aplikacija: obične i TV aplikacije, aplikacije
+     * za postavke (na boxovima često nisu među aplikacijama) i drugi početni zasloni.
+     */
+    fun drawerApps(ctx: Context): List<AppEntry> {
+        val out = LinkedHashMap<String, AppEntry>()
+        for (e in launchableApps(ctx) + settingsApps(ctx) + otherHomes(ctx)) out.putIfAbsent(e.pkg, e)
+        return out.values.sortedBy { it.label.lowercase() }
+    }
+
+    /** Aplikacije koje otvaraju postavke boxa (npr. Android postavke i TV postavke). */
+    @Suppress("DEPRECATION")
+    fun settingsApps(ctx: Context): List<AppEntry> {
+        val pm = ctx.packageManager
+        val list = runCatching { pm.queryIntentActivities(Intent(Settings.ACTION_SETTINGS), 0) }.getOrDefault(emptyList())
+        return list.mapNotNull { ri ->
+            val ai = ri.activityInfo ?: return@mapNotNull null
+            if (ai.packageName == ctx.packageName) return@mapNotNull null
+            AppEntry(
+                ai.packageName,
+                runCatching { ri.loadLabel(pm).toString() }.getOrDefault("Postavke"),
+                runCatching { ri.loadIcon(pm) }.getOrNull(),
+                Intent(Settings.ACTION_SETTINGS).setClassName(ai.packageName, ai.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.distinctBy { it.pkg }
+    }
+
+    /**
+     * Drugi početni zasloni na boxu (npr. originalni launcher boxa sa svim aplikacijama),
+     * bez Jukeboxa i bez pomoćnog zaslona koji Android prikazuje dok se pali.
+     */
+    @Suppress("DEPRECATION")
+    fun otherHomes(ctx: Context): List<AppEntry> {
+        val pm = ctx.packageManager
+        val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val list = runCatching { pm.queryIntentActivities(q, 0) }.getOrDefault(emptyList())
+        return list.mapNotNull { ri ->
+            val ai = ri.activityInfo ?: return@mapNotNull null
+            if (ai.packageName == ctx.packageName || ai.name.contains("FallbackHome")) return@mapNotNull null
+            if (ai.packageName in SETTINGS_PACKAGES) return@mapNotNull null
+            AppEntry(
+                ai.packageName,
+                runCatching { ri.loadLabel(pm).toString() }.getOrDefault(ai.packageName),
+                runCatching { ri.loadIcon(pm) }.getOrNull(),
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .setClassName(ai.packageName, ai.name)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.distinctBy { it.pkg }
+    }
+
+    private val SETTINGS_PACKAGES = setOf("com.android.settings", "com.android.tv.settings")
+
+    /** Postavke boxa; ako ih Android ne otvori izravno, pokušaj poznate aplikacije za postavke. */
+    fun openBoxSettings(ctx: Context): Boolean {
+        if (open(ctx, Intent(Settings.ACTION_SETTINGS))) return true
+        val pm = ctx.packageManager
+        for (pkg in listOf("com.android.tv.settings", "com.android.settings")) {
+            val i = runCatching { pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg) }.getOrNull()
+            if (i != null && open(ctx, i)) return true
+        }
+        return false
+    }
+
+    /** Podaci o aplikaciji (zaustavi, obriši podatke, deinstaliraj). */
+    fun openAppInfo(ctx: Context, pkg: String): Boolean =
+        open(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", pkg, null)))
+
     fun open(ctx: Context, intent: Intent): Boolean = try {
         ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true

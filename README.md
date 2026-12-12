@@ -72,9 +72,17 @@ Dodavanje cijelog albuma ili playliste također traži potvrdu.
 Jukebox se prijavljuje kao početni zaslon (HOME). Pri prvom pokretanju pita
 treba li ga postaviti kao početni zaslon. Na rootanom boxu to napravi sam,
 a inače otvori Androidov odabir početnog zaslona. Isto je u
-**Postavke → Početni zaslon**. Tamo su i **Aplikacije** (sve ostale aplikacije
-na boxu), **Android postavke** i **Wi-Fi**. Tipka *Home* na daljinskom uvijek
-vraća na početnu stranicu Jukeboxa.
+**Postavke → Početni zaslon** (tamo se može i vratiti stari početni zaslon).
+Tipka *Home* na daljinskom uvijek vraća na početnu stranicu Jukeboxa.
+
+Prva kartica u **Postavkama** je **Android box** (do Postavki se dolazi
+zupčanikom gore desno):
+
+- **Aplikacije**: sve aplikacije na boxu, uključujući Android i TV postavke i
+  originalni početni zaslon boxa. Dugi dodir na aplikaciju otvara njezine
+  podatke (zaustavi, obriši podatke, deinstaliraj).
+- **Postavke boxa**, **Wi-Fi** i **Bluetooth** (postavke samog Androida).
+- Originalni početni zaslon boxa (npr. *Android TV Home*), ako ga box ima.
 
 ## Bluetooth pojačalo
 

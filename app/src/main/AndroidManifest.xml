@@ -41,6 +41,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <!-- aplikacije za postavke boxa (obične i TV), za izbornik aplikacija -->
+        <intent>
+            <action android:name="android.settings.SETTINGS" />
+        </intent>
     </queries>
 
     <!-- radi i na Android TV boxu (leanback) i na običnom Androidu s ekranom na dodir -->

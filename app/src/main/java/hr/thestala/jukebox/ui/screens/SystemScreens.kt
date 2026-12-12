@@ -2,7 +2,9 @@ package hr.thestala.jukebox.ui.screens
 
 import android.content.Context
 import android.provider.Settings as AndroidSettings
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -358,18 +360,21 @@ private fun DeviceRow(d: BtAmp.Dev, selected: Boolean, link: BtAmp.Link, onClick
 // =====================================================================
 private class AppTile(val entry: SystemTools.AppEntry, val icon: ImageBitmap?)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppsScreen(state: AppState) {
     val ctx = LocalContext.current
     val apps = load("apps", state.systemTick) {
-        SystemTools.launchableApps(ctx).map { e ->
+        SystemTools.drawerApps(ctx).map { e ->
             AppTile(e, runCatching { e.icon?.toBitmap(144, 144)?.asImageBitmap() }.getOrNull())
         }
     }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
-            PageTitle(state, "Aplikacije", "Ostale aplikacije na boxu — tipka Home uvijek vraća u Jukebox") {
-                PillButton("Android postavke", Icons.Rounded.Settings) { SystemTools.openSettings(ctx, AndroidSettings.ACTION_SETTINGS) }
+            PageTitle(state, "Aplikacije", "Sve aplikacije na boxu · dugi dodir: podaci o aplikaciji · tipka Home vraća u Jukebox") {
+                PillButton("Postavke boxa", Icons.Rounded.Settings) {
+                    if (!SystemTools.openBoxSettings(ctx)) state.toast("Postavke boxa se ne mogu otvoriti")
+                }
             }
         }
         item {
@@ -380,7 +385,10 @@ fun AppsScreen(state: AppState) {
                         m
                             .clip(RoundedCornerShape(14.dp))
                             .background(JB.Panel)
-                            .tap { if (!SystemTools.open(ctx, a.entry.intent)) state.toast("Aplikacija se ne može otvoriti") }
+                            .combinedClickable(
+                                onClick = { if (!SystemTools.open(ctx, a.entry.intent)) state.toast("Aplikacija se ne može otvoriti") },
+                                onLongClick = { if (!SystemTools.openAppInfo(ctx, a.entry.pkg)) state.toast("Podaci o aplikaciji se ne mogu otvoriti") },
+                            )
                             .padding(vertical = 18.dp, horizontal = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {

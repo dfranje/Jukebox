@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -70,6 +73,28 @@ fun SettingsScreen(state: AppState) {
 
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { PageTitle(state, "Postavke", "Jukebox ${BuildConfig.VERSION_NAME}") }
+
+        item {
+            // Jukebox je početni zaslon (launcher): odavde se otvara sve ostalo na boxu
+            val homes = remember(state.systemTick) { SystemTools.otherHomes(ctx) }
+            SettingCard(
+                "Android box",
+                if (isHome) "Jukebox je početni zaslon, pa se ostale aplikacije i postavke boxa otvaraju odavde. Tipka Home uvijek vraća u Jukebox."
+                else "Ostale aplikacije i postavke Android boxa.",
+            ) {
+                PillButton("Aplikacije", Icons.Rounded.Apps, primary = true) { state.open(Screen.Apps) }
+                PillButton("Postavke boxa", Icons.Rounded.Settings) {
+                    if (!SystemTools.openBoxSettings(ctx)) state.toast("Postavke boxa se ne mogu otvoriti")
+                }
+                PillButton("Wi-Fi", Icons.Rounded.Wifi) { SystemTools.openSettings(ctx, AndroidSettings.ACTION_WIFI_SETTINGS) }
+                PillButton("Bluetooth", Icons.Rounded.Bluetooth) { SystemTools.openSettings(ctx, AndroidSettings.ACTION_BLUETOOTH_SETTINGS) }
+                for (h in homes.take(2)) {
+                    PillButton(h.label, Icons.Rounded.Home) {
+                        if (!SystemTools.open(ctx, h.intent)) state.toast("${h.label} se ne može otvoriti")
+                    }
+                }
+            }
+        }
 
         item {
             val sleep by state.c.player.sleep.collectAsState()
@@ -129,10 +154,9 @@ fun SettingsScreen(state: AppState) {
             ) {
                 if (!isHome) {
                     PillButton("Postavi kao početni zaslon", Icons.Rounded.Home, primary = true) { state.makeHome(ctx) }
+                } else {
+                    PillButton("Promijeni početni zaslon", Icons.Rounded.Home) { SystemTools.openHomeSettings(ctx) }
                 }
-                PillButton("Aplikacije", Icons.Rounded.Apps) { state.open(Screen.Apps) }
-                PillButton("Android postavke", Icons.Rounded.Settings) { SystemTools.openSettings(ctx, AndroidSettings.ACTION_SETTINGS) }
-                PillButton("Wi-Fi", Icons.Rounded.Wifi) { SystemTools.openSettings(ctx, AndroidSettings.ACTION_WIFI_SETTINGS) }
             }
         }
         item {
@@ -273,6 +297,7 @@ fun SettingsScreen(state: AppState) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingCard(title: String, text: String, content: @Composable () -> Unit) {
     Column(
@@ -287,6 +312,7 @@ private fun SettingCard(title: String, text: String, content: @Composable () -> 
         Spacer(Modifier.height(4.dp))
         Text(text, style = ts(16.sp, color = JB.Text2))
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+        // gumbi i izbori prelaze u novi red kad ih je previše za širinu kartice
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }
 }
