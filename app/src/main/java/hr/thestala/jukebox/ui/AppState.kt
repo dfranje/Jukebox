@@ -68,7 +68,7 @@ class AppState(val c: AppContainer) {
         if (confirmRequest != null) { confirmRequest = null; return true }
         if (textRequest != null) { textRequest = null; return true }
         if (trackDialog != null) { trackDialog = null; return true }
-        if (karaokeOpen) { karaokeOpen = false; return true }
+        if (lyricsOpen) { lyricsOpen = false; return true }
         if (keyboardVisible) { keyboardVisible = false; return true }
         if (stack.size > 1) {
             stack.removeAt(stack.lastIndex)
@@ -103,15 +103,13 @@ class AppState(val c: AppContainer) {
     /** Povećava se pri svakom povratku u aplikaciju — ekrani ponovno čitaju stanje sustava. */
     var systemTick by mutableIntStateOf(0)
 
-    /** Karaoke ekran preko cijelog sučelja (karaoke način je u playeru; ovo je samo prikaz). */
-    var karaokeOpen by mutableStateOf(false)
-
-    /** Uključi karaoke i otvori karaoke ekran. */
-    fun startKaraoke(track: Track? = null) {
-        if (track != null) c.player.karaokeNow(track) else c.player.setKaraoke(true)
-        keyboardVisible = false
-        karaokeOpen = true
-    }
+    /** Ekran s tekstom pjesme preko cijelog sučelja (pjesma svira dalje, ništa se ne prekida). */
+    var lyricsOpen: Boolean
+        get() = c.lyricsSvc.open.value
+        set(v) {
+            if (v) keyboardVisible = false
+            c.lyricsSvc.setOpen(v)
+        }
 
     /** Dijagnostika: YouTube player vidljiv u kutu ekrana (inače je skriven iza sučelja). */
     var showPlayer by mutableStateOf(false)

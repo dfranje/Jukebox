@@ -2,6 +2,10 @@ package hr.thestala.jukebox.ui.components
 
 import android.content.Context
 import android.media.AudioManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -25,7 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
@@ -64,7 +68,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import hr.thestala.jukebox.player.PlaybackManager
 import hr.thestala.jukebox.ui.AppState
-import hr.thestala.jukebox.ui.ConfirmRequest
 import hr.thestala.jukebox.ui.Screen
 import hr.thestala.jukebox.ui.theme.JB
 import hr.thestala.jukebox.ui.theme.ts
@@ -173,23 +176,16 @@ fun PlayerBar(state: AppState, modifier: Modifier = Modifier) {
             ) { pm.seekFraction(it) }
         }
 
-        // ---------------- karaoke
-        Box(Modifier.offset(x = 1298.dp, y = 33.dp)) {
-            CtrlIcon(Icons.Rounded.Mic, active = s.karaoke, size = 32.dp, activeColor = JB.Cyan) {
-                when {
-                    s.karaoke -> state.karaokeOpen = true
-                    s.source == PlaybackManager.Source.YOUTUBE && s.current != null -> state.confirm(
-                        ConfirmRequest(
-                            "Pokrenuti karaoke?",
-                            "Pjesma koja svira kreće ispočetka bez vokala, a tekst ide na ekran (i na tablet). " +
-                                "Sve sljedeće pjesme također sviraju kao karaoke.",
-                            "Karaoke",
-                            danger = false,
-                        ) { state.startKaraoke() },
-                    )
-                    else -> state.startKaraoke()
-                }
-            }
+        // ---------------- tekst pjesme: gumb se pojavi tek kad je tekst pronađen (pjesma se ne prekida)
+        val lyrics by state.c.lyricsSvc.lyrics.collectAsState()
+        val hasLyrics = !isRadio && track != null && lyrics?.key == track.videoId
+        AnimatedVisibility(
+            visible = hasLyrics,
+            enter = fadeIn() + scaleIn(initialScale = 0.6f),
+            exit = fadeOut(),
+            modifier = Modifier.offset(x = 1298.dp, y = 33.dp),
+        ) {
+            CtrlIcon(Icons.Rounded.Lyrics, active = true, size = 32.dp, activeColor = JB.Cyan) { state.lyricsOpen = true }
         }
 
         // ---------------- favorit + glasnoća

@@ -113,8 +113,6 @@ class Store(private val dir: File, private val scope: CoroutineScope) {
     private val versionsP = Persisted("song_versions", MapSerializer(String.serializer(), Track.serializer()), emptyMap())
     private val artistsP = Persisted("artists_seen", MapSerializer(String.serializer(), SeenArtist.serializer()), emptyMap())
     private val artistImagesP = Persisted("artist_images", MapSerializer(String.serializer(), String.serializer()), emptyMap())
-    /** videoId pjesme -> karaoke verzija (matrica) koja je provjereno svirala */
-    private val karaokeP = Persisted("karaoke_versions", MapSerializer(String.serializer(), Track.serializer()), emptyMap())
     /** videoId koji svira -> pomak teksta u ms (+ = tekst kasni) */
     private val offsetsP = Persisted("lyrics_offsets", MapSerializer(String.serializer(), Int.serializer()), emptyMap())
     private val recentAlbumsP = Persisted("recent_albums", ListSerializer(hr.thestala.jukebox.core.model.AlbumItem.serializer()), emptyList())
@@ -130,7 +128,6 @@ class Store(private val dir: File, private val scope: CoroutineScope) {
     /** browseId izvođača -> slika (za izvođače s popisa domaće scene) */
     val artistImages: StateFlow<Map<String, String>> get() = artistImagesP.flow
     val recentAlbums: StateFlow<List<hr.thestala.jukebox.core.model.AlbumItem>> get() = recentAlbumsP.flow
-    val karaokeVersions: StateFlow<Map<String, Track>> get() = karaokeP.flow
     val lyricsOffsets: StateFlow<Map<String, Int>> get() = offsetsP.flow
 
     // ---------------------------------------------------------------- favoriti
@@ -199,13 +196,6 @@ class Store(private val dir: File, private val scope: CoroutineScope) {
     }
 
     fun clearSongVersions() = versionsP.flow.update { emptyMap() }
-
-    fun rememberKaraoke(songId: String, t: Track) = karaokeP.flow.update { m ->
-        val next = m + (songId to t)
-        if (next.size > 2000) next.entries.drop(next.size - 2000).associate { it.key to it.value } else next
-    }
-
-    fun forgetKaraoke(songId: String) = karaokeP.flow.update { it - songId }
 
     fun setLyricsOffset(videoId: String, ms: Int) = offsetsP.flow.update { m ->
         if (ms == 0) m - videoId else m + (videoId to ms)

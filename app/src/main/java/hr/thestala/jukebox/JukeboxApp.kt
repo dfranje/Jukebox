@@ -11,7 +11,7 @@ import hr.thestala.jukebox.core.yt.InnerTube
 import hr.thestala.jukebox.core.yt.YtMusic
 import hr.thestala.jukebox.data.Repo
 import hr.thestala.jukebox.data.Store
-import hr.thestala.jukebox.player.KaraokeService
+import hr.thestala.jukebox.player.LyricsService
 import hr.thestala.jukebox.player.PlaybackManager
 import hr.thestala.jukebox.remote.DisplayServer
 import hr.thestala.jukebox.system.BtAmp
@@ -60,7 +60,7 @@ class AppContainer(app: Application) {
     val player = PlaybackManager(app, appScope, yt, radioApi, store)
     val bt = BtAmp(app, appScope, store, player).also { it.start() }
     val lyrics = LyricsRepo(http, yt)
-    val karaoke = KaraokeService(appScope, player, lyrics, store)
+    val lyricsSvc = LyricsService(appScope, player, lyrics, store)
     /** Tablet (Jukebox Ekran) na istoj mreži prikazuje što svira. */
-    val display = DisplayServer(app, appScope, player, karaoke, store).also { it.bind() }
+    val display = DisplayServer(app, appScope, player, lyricsSvc, store).also { it.bind() }
 }

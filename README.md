@@ -103,34 +103,29 @@ koristi Magisk.
 čije povlaštene ovlasti nisu na popisu može spriječiti pokretanje boxa
 (bootloop).
 
-## Karaoke
+## Tekst pjesme
 
-Pokreće se ikonom **mikrofona** u traci playera (pita treba li pjesmu koja
-svira pjevati kao karaoke), gumbom **Karaoke** u dijalogu pjesme ili u
-**Postavke → Karaoke**. Dok je karaoke uključen, svaka pjesma iz reda svira
-kao karaoke, dok se ne pritisne **Završi karaoke**.
+Kad krene nova pjesma s YouTubea, Jukebox sam u pozadini potraži njezin tekst.
+Pjesma svira normalno i ništa se ne prekida. Tek kad se tekst pronađe, u traci
+playera pojavi se gumb **Tekst** (ikona teksta). Dodir na njega otvara tekst
+preko cijelog ekrana, a pjesma i dalje svira.
 
-- **Bez vokala**: Jukebox na YouTubeu potraži karaoke verziju ili matricu
-  iste pjesme (provjerava naziv, izvođača i trajanje). Ako je nema, svira
-  original s tekstom i to javi. **S vokalom / Bez vokala** prebacuje između
-  originala i matrice na istom mjestu u pjesmi. Pronađena matrica se pamti.
-- **Tekst**: s [LRCLIB](https://lrclib.net) s vremenskim oznakama (trenutni
-  red se puni bojom), a inače običan tekst s YouTube Musica koji se polako
-  pomiče. Ako tekst kasni ili žuri, pomakni ga s **−/+** (pamti se po pjesmi).
-- **Tekst / Video**: karaoke ekran pokazuje tekst ili video pjesme. Karaoke
-  videi obično već imaju tekst, pa se za njih prvo prikazuje video.
-- Glas se ne uklanja iz originalne snimke. Zato je bitna matrica: većina
-  poznatih domaćih pjesama ima karaoke verziju na YouTubeu.
-- Mikrofon spoji izravno na pojačalo, ne preko boxa. Bluetooth kasni oko
-  0,2 s i glas bi odjekivao.
+- Tekst dolazi s [LRCLIB](https://lrclib.net) s vremenskim oznakama (trenutni
+  red se puni bojom), a inače kao običan tekst s YouTube Musica koji se polako
+  pomiče.
+- Ako tekst kasni ili žuri, pomakni ga s **−/+** (pamti se po pjesmi).
+- Tekst sljedeće pjesme u redu dohvati se unaprijed, pa je gumb odmah tu.
+- Kad pjesma nema teksta (ili svira radio), gumba nema.
 
 ## Tablet: Jukebox Ekran
 
 Druga, mala aplikacija za tablet. Uvijek pokazuje što svira na Jukeboxu
-(naslovnica, pjesma, napredak, sljedeće u redu, radio stanica). U karaokeu
-pokazuje **tekst** ili **video**; video je utišan i ide usklađeno s boxom,
-a zvuk ide samo preko pojačala. Dodirom na **Tekst / Video** gore desno bira se
-prikaz na samom tabletu.
+(naslovnica, pjesma, napredak, sljedeće u redu, radio stanica). Kad pjesma
+ima tekst, na tabletu se pojavi gumb **Tekst pjesme**. Kad se tekst otvori na
+boxu, tablet ga sam prikaže. Na tabletu se umjesto teksta može gledati i
+**video** pjesme: utišan je i ide usklađeno s boxom, a zvuk ide samo preko
+pojačala. **Tekst / Video** gore desno bira prikaz, a **X** vraća na prikaz
+pjesme.
 
 1. Na tabletu preuzmi `jukebox-tablet.apk`
    ([preuzmi](https://github.com/dfranje/Jukebox/releases/download/jukebox-latest/jukebox-tablet.apk))
@@ -164,7 +159,7 @@ isključuje se u **Postavke → Tablet zaslon** na boxu.
 - `data/` – trajna pohrana (favoriti, playliste, postavke) i predmemorija
 - `system/` – Bluetooth pojačalo, root, početni zaslon, sistemska instalacija
 - `ui/` – Jetpack Compose sučelje prema dizajnu (1 dp = 1 piksel dizajna širine 1672)
-- `core/lyrics/`, `player/KaraokeService.kt` – tekstovi pjesama i karaoke
+- `core/lyrics/`, `player/LyricsService.kt` – automatsko traženje teksta pjesme
 - `remote/` – server za tablet (NSD + UDP beacon + TCP, JSON po retku)
 - `shared/` – kod koji koriste obje aplikacije (protokol, LRC, prikaz teksta)
 - `tablet/` – aplikacija Jukebox Ekran

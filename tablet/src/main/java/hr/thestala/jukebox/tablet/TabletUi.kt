@@ -25,8 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FormatAlignCenter
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -230,12 +230,19 @@ private fun Screen(ui: BoxLink.Ui, link: BoxLink, videoProvider: () -> TabletVid
     val uiNow by rememberUpdatedState(ui)
     val pos: () -> Long = { positionMs(uiNow) }
     val openSettings = { showSettings = true }
+    // tekst na tabletu: prati box (otvoren/zatvoren tekst), osim kad se na tabletu dodirne Tekst ili ✕;
+    // taj izbor vrijedi dok box opet ne otvori ili zatvori tekst
+    val boxLyrics = st?.lyricsOpen == true
+    var tabletChoice by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(boxLyrics) { tabletChoice = null }
+    val showLyrics = tabletChoice ?: boxLyrics
+    val hasLyrics = st != null && st.lyricsKey != null && ui.lyrics?.key == st.lyricsKey
 
     Box(Modifier.fillMaxSize()) {
         when {
             st == null || stale -> ConnectScreen(ui, link, openSettings)
-            st.karaoke && st.source == "youtube" -> KaraokeScreen(ui, st, pos, { uiNow }, landscape, videoProvider)
-            st.source == "youtube" -> NowPlaying(st, ui, pos, landscape, openSettings)
+            showLyrics && st.source == "youtube" -> LyricsScreen(ui, st, pos, { uiNow }, landscape, videoProvider) { tabletChoice = false }
+            st.source == "youtube" -> NowPlaying(st, ui, pos, landscape, openSettings, hasLyrics) { tabletChoice = true }
             st.source == "radio" -> RadioScreen(st, ui, landscape, openSettings)
             else -> IdleScreen(st, ui, landscape, openSettings)
         }
@@ -471,7 +478,15 @@ private fun IdleScreen(st: RemoteState, ui: BoxLink.Ui, landscape: Boolean, onSe
 }
 
 @Composable
-private fun NowPlaying(st: RemoteState, ui: BoxLink.Ui, pos: () -> Long, landscape: Boolean, onSettings: () -> Unit) {
+private fun NowPlaying(
+    st: RemoteState,
+    ui: BoxLink.Ui,
+    pos: () -> Long,
+    landscape: Boolean,
+    onSettings: () -> Unit,
+    hasLyrics: Boolean,
+    onLyrics: () -> Unit,
+) {
     Box(Modifier.fillMaxSize()) {
         Backdrop(st.thumbnail)
         Column(Modifier.fillMaxSize()) {
@@ -482,7 +497,7 @@ private fun NowPlaying(st: RemoteState, ui: BoxLink.Ui, pos: () -> Long, landsca
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         Cover(st.thumbnail, Modifier.size(side))
                         Spacer(Modifier.width(40.dp))
-                        Column(Modifier.weight(1f)) { SongInfo(st, pos, false) }
+                        Column(Modifier.weight(1f)) { SongInfo(st, pos, false, hasLyrics, onLyrics) }
                     }
                 }
             } else {
@@ -493,7 +508,7 @@ private fun NowPlaying(st: RemoteState, ui: BoxLink.Ui, pos: () -> Long, landsca
                     Spacer(Modifier.height(10.dp))
                     Cover(st.thumbnail, Modifier.fillMaxWidth(0.78f).aspectRatio(1f))
                     Spacer(Modifier.height(30.dp))
-                    Column(Modifier.fillMaxWidth()) { SongInfo(st, pos, true) }
+                    Column(Modifier.fillMaxWidth()) { SongInfo(st, pos, true, hasLyrics, onLyrics) }
                 }
             }
         }
@@ -501,7 +516,7 @@ private fun NowPlaying(st: RemoteState, ui: BoxLink.Ui, pos: () -> Long, landsca
 }
 
 @Composable
-private fun ColumnScope.SongInfo(st: RemoteState, pos: () -> Long, portrait: Boolean) {
+private fun ColumnScope.SongInfo(st: RemoteState, pos: () -> Long, portrait: Boolean, hasLyrics: Boolean, onLyrics: () -> Unit) {
     Label(if (st.loading) "UČITAVAM…" else if (st.playing) "SADA SVIRA" else "PAUZIRANO")
     Spacer(Modifier.height(10.dp))
     T(st.title ?: "", 38.sp, FontWeight.ExtraBold, maxLines = if (portrait) 2 else 3, lineHeight = 45.sp)
@@ -510,6 +525,19 @@ private fun ColumnScope.SongInfo(st: RemoteState, pos: () -> Long, portrait: Boo
     if (!st.album.isNullOrBlank()) T(st.album, 16.sp, color = C.Text3, maxLines = 1)
     Spacer(Modifier.height(24.dp))
     Progress(pos, st.duration, st.playing, Modifier.fillMaxWidth())
+    if (hasLyrics) {
+        // tekst je pronađen: dodir ga otvori na tabletu (box i pjesma se ne diraju)
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(C.Grad).clickable(onClick = onLyrics)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Lyrics, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            T("Tekst pjesme", 16.sp, FontWeight.Bold, Color.White)
+        }
+    }
     Spacer(Modifier.height(26.dp))
     NextList(st.next, if (portrait) 4 else 3)
 }
@@ -565,34 +593,35 @@ private fun RadioScreen(st: RemoteState, ui: BoxLink.Ui, landscape: Boolean, onS
     }
 }
 
-// ---------------------------------------------------------------- karaoke
+// ---------------------------------------------------------------- tekst pjesme
 
 @Composable
-private fun KaraokeScreen(
+private fun LyricsScreen(
     ui: BoxLink.Ui,
     st: RemoteState,
     pos: () -> Long,
     uiNow: () -> BoxLink.Ui,
     landscape: Boolean,
     videoProvider: () -> TabletVideo,
+    onClose: () -> Unit,
 ) {
     val video = remember { videoProvider() }
-    // izbor na samom tabletu (dodir na Tekst/Video); dok ga nema, prati box
+    // Tekst ili utišani video (dodir na Tekst/Video); prvo tekst
     var localView by remember { mutableStateOf<String?>(null) }
     val lyrics: RemoteLyrics? = ui.lyrics?.takeIf {
         st.lyricsKey != null && it.key == st.lyricsKey && (it.synced.isNotEmpty() || !it.plain.isNullOrBlank())
     }
     val canVideo = st.videoId != null && st.videoId != video.failedVideo
     val hasLyrics = lyrics != null
-    var view = localView ?: st.karaokeView
+    var view = localView ?: LYRICS
     if (view == LYRICS && !hasLyrics && canVideo) view = VIDEO
     if (view == VIDEO && !canVideo) view = LYRICS
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        KaraokeHeader(st, view, hasLyrics, canVideo, landscape) { localView = it }
+        LyricsHeader(st, view, hasLyrics, canVideo, landscape, onClose) { localView = it }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
-                view == VIDEO -> KaraokeVideo(video, uiNow)
+                view == VIDEO -> MutedVideo(video, uiNow)
                 lyrics != null -> KaraokeLyricsView(
                     synced = lyrics.synced,
                     plain = lyrics.plain,
@@ -619,12 +648,13 @@ private fun KaraokeScreen(
 }
 
 @Composable
-private fun KaraokeHeader(
+private fun LyricsHeader(
     st: RemoteState,
     view: String,
     hasLyrics: Boolean,
     canVideo: Boolean,
     landscape: Boolean,
+    onClose: () -> Unit,
     onView: (String) -> Unit,
 ) {
     val badge = @Composable {
@@ -632,9 +662,9 @@ private fun KaraokeHeader(
             Modifier.clip(RoundedCornerShape(50)).background(C.Grad).padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.Mic, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Lyrics, null, tint = Color.White, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            T("KARAOKE", 15.sp, FontWeight.ExtraBold, Color.White, spacing = 1.5.sp)
+            T("TEKST", 15.sp, FontWeight.ExtraBold, Color.White, spacing = 1.5.sp)
         }
     }
     val title = @Composable { m: Modifier ->
@@ -643,18 +673,12 @@ private fun KaraokeHeader(
             T(st.artist ?: "", 15.sp, FontWeight.SemiBold, C.Text2, maxLines = 1)
         }
     }
-    val vocals = @Composable {
-        Row(
-            Modifier.clip(RoundedCornerShape(50)).background(if (!st.vocals) Color(0x3338C6F8) else C.Soft)
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    val close = @Composable {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(C.Soft).clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                if (st.vocals) Icons.Rounded.Mic else Icons.Rounded.MicOff, null,
-                tint = if (st.vocals) C.Text2 else C.Cyan, modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            T(if (st.vocals) "S vokalom" else "Bez vokala", 14.sp, FontWeight.Bold, if (st.vocals) C.Text2 else C.Cyan)
+            Icon(Icons.Rounded.Close, "Zatvori tekst", tint = C.Text2, modifier = Modifier.size(22.dp))
         }
     }
     val switch = @Composable {
@@ -670,19 +694,20 @@ private fun KaraokeHeader(
                 Spacer(Modifier.width(14.dp))
                 title(Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
-                vocals()
-                Spacer(Modifier.width(10.dp))
                 switch()
+                Spacer(Modifier.width(10.dp))
+                close()
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 badge()
                 Spacer(Modifier.width(14.dp))
                 title(Modifier.weight(1f))
+                Spacer(Modifier.width(10.dp))
+                close()
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                vocals()
                 Spacer(Modifier.weight(1f))
                 switch()
             }
@@ -707,7 +732,7 @@ private fun Seg(text: String, icon: ImageVector, active: Boolean, enabled: Boole
 }
 
 @Composable
-private fun KaraokeVideo(video: TabletVideo, uiNow: () -> BoxLink.Ui) {
+private fun MutedVideo(video: TabletVideo, uiNow: () -> BoxLink.Ui) {
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         Box(Modifier.aspectRatio(16f / 9f)) {
             AndroidView(factory = { video.detach() }, modifier = Modifier.fillMaxSize())
@@ -750,7 +775,7 @@ private fun NoLyrics(st: RemoteState) {
             T(st.artist ?: "", 20.sp, FontWeight.SemiBold, C.Text2, maxLines = 1, align = TextAlign.Center)
             Spacer(Modifier.height(18.dp))
             T(
-                if (st.loading) "Tražim tekst i karaoke verziju…" else "Za ovu pjesmu nema teksta",
+                if (st.loading) "Učitavam…" else "Za ovu pjesmu nema teksta",
                 18.sp, FontWeight.SemiBold, C.Text3, align = TextAlign.Center,
             )
         }

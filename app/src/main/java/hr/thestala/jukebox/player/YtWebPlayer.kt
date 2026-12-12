@@ -94,8 +94,6 @@ class YtWebPlayer(context: Context, origin: String, private val listener: Listen
     fun stop(slot: Int) = js("jbStop($slot)")
     fun seek(slot: Int, sec: Double) = js("jbSeek($slot,$sec)")
     fun volume(slot: Int, v: Int) = js("jbVol($slot,${v.coerceIn(0, 100)})")
-    /** Prikaži player [slot] preko cijelog WebViewa (-1 = oba jedan do drugog, kad je skriven). */
-    fun show(slot: Int) = js("jbShow(${slot.coerceIn(-1, 1)})")
 
     private var ticks = 0
 

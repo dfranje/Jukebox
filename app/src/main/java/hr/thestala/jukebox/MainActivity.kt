@@ -19,7 +19,6 @@ import hr.thestala.jukebox.ui.AppState
 import hr.thestala.jukebox.ui.Screen
 import hr.thestala.jukebox.ui.JukeboxRoot
 import hr.thestala.jukebox.ui.theme.JukeboxTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -86,7 +85,7 @@ class MainActivity : ComponentActivity() {
             state.confirmRequest = null
             state.textRequest = null
             state.keyboardVisible = false
-            state.karaokeOpen = false
+            state.lyricsOpen = false
             if (state.stack.size > 1 || state.current != Screen.Home) state.goRoot(Screen.Home)
         }
         if (intent?.hasExtra("debug_player") == true) {
@@ -99,17 +98,6 @@ class MainActivity : ComponentActivity() {
                 "apps" -> state.goRoot(Screen.Apps)
                 "settings" -> state.goRoot(Screen.Settings)
             }
-        }
-        // "--es debug_karaoke <upit>": prva pjesma iz pretrage kao karaoke (snimke ekrana u CI-ju)
-        intent?.getStringExtra("debug_karaoke")?.let { q ->
-            container.appScope.launch {
-                val t = runCatching { container.yt.searchSongs(q) }.getOrDefault(emptyList()).firstOrNull()
-                if (t != null) state.startKaraoke(t)
-            }
-        }
-        // "--ez debug_karaoke_off true": završi karaoke (snimke tableta u CI-ju)
-        if (intent?.getBooleanExtra("debug_karaoke_off", false) == true) {
-            container.player.setKaraoke(false)
         }
         // "--es debug_play <videoId>": pusti točno taj video (provjera playera)
         intent?.getStringExtra("debug_play")?.let { id ->

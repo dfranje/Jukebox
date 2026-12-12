@@ -5,7 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
 import hr.thestala.jukebox.data.Store
-import hr.thestala.jukebox.player.KaraokeService
+import hr.thestala.jukebox.player.LyricsService
 import hr.thestala.jukebox.player.PlaybackManager
 import hr.thestala.jukebox.shared.Remote
 import hr.thestala.jukebox.shared.RemoteLyrics
@@ -37,7 +37,7 @@ import kotlin.concurrent.thread
  * Box -> tablet (Jukebox Ekran) na lokalnoj mreži.
  *
  *  - NSD/mDNS usluga "_jukebox._tcp" i UDP beacon svake 2 s (tablet sam pronađe box)
- *  - TCP: svakom spojenom tabletu šalje stanje (što svira, pozicija, karaoke) i tekst pjesme
+ *  - TCP: svakom spojenom tabletu šalje stanje (što svira, pozicija, je li otvoren tekst) i tekst pjesme
  *
  * Tablet ništa ne šalje i ne može ništa promijeniti — samo prikazuje.
  */
@@ -45,7 +45,7 @@ class DisplayServer(
     private val context: Context,
     private val scope: CoroutineScope,
     private val player: PlaybackManager,
-    private val karaoke: KaraokeService,
+    private val lyricsSvc: LyricsService,
     private val store: Store,
 ) {
     private val clients = CopyOnWriteArrayList<Client>()
@@ -100,7 +100,7 @@ class DisplayServer(
         var lastLyrics: Any? = null
         while (scope.isActive && running) {
             // tekst pjesme (šalje se samo kad se promijeni)
-            val lyr = karaoke.lyrics.value
+            val lyr = lyricsSvc.lyrics.value
             if (lyr !== lastLyrics) {
                 lastLyrics = lyr
                 if (lyr != null) {
@@ -132,7 +132,7 @@ class DisplayServer(
         val cur = s.current
         val song = cur?.track
         val yt = s.source == PlaybackManager.Source.YOUTUBE && cur != null
-        val lyr = karaoke.lyrics.value
+        val lyr = lyricsSvc.lyrics.value
         return RemoteState(
             box = store.settings.value.boxName,
             source = when {
@@ -141,12 +141,12 @@ class DisplayServer(
                 else -> "none"
             },
             playing = s.isPlaying,
-            loading = s.isLoading || s.searchingKaraoke,
+            loading = s.isLoading,
             title = if (yt) song?.title else null,
             artist = if (yt) song?.artistText else null,
             album = if (yt) song?.album?.name else null,
             thumbnail = if (yt) song?.thumbnail?.let(::bigThumb) else null,
-            videoId = if (yt) cur?.playTrack?.videoId else null,
+            videoId = if (yt) song?.videoId else null,
             position = if (yt) player.livePositionMs() / 1000.0 else 0.0,
             duration = if (yt) s.duration else 0.0,
             station = s.station?.name?.takeIf { s.source == PlaybackManager.Source.RADIO },
@@ -154,12 +154,9 @@ class DisplayServer(
             radioTitle = s.radioTitle?.takeIf { s.source == PlaybackManager.Source.RADIO },
             next = if (s.source == PlaybackManager.Source.RADIO) emptyList()
             else player.queue.value.take(5).map { RemoteTrack(it.track.title, it.track.artistText, it.track.thumbnail) },
-            karaoke = s.karaoke,
-            vocals = cur?.karaokeTrack == null,
-            karaokeVersion = cur?.karaokeTrack != null,
-            karaokeView = karaoke.effectiveView(s),
-            lyricsKey = if (s.karaoke && yt) lyr?.key?.takeIf { it == song?.videoId } else null,
-            offsetMs = karaoke.offsetMs(s),
+            lyricsOpen = yt && lyricsSvc.open.value,
+            lyricsKey = if (yt) lyr?.key?.takeIf { it == song?.videoId } else null,
+            offsetMs = lyricsSvc.offsetMs(s),
         )
     }
 

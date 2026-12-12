@@ -49,13 +49,7 @@ class PlaybackManager(
     private val store: Store,
 ) : YtWebPlayer.Listener, RadioPlayer.Listener {
 
-    /**
-     * Stavka reda. [track] je pjesma (prikazuje se, ide u povijest), a [karaokeTrack]
-     * karaoke verzija (matrica) koja stvarno svira kad je uključen karaoke bez vokala.
-     */
-    data class QueueEntry(val id: Long, val track: Track, val auto: Boolean = false, val karaokeTrack: Track? = null) {
-        val playTrack: Track get() = karaokeTrack ?: track
-    }
+    data class QueueEntry(val id: Long, val track: Track, val auto: Boolean = false)
 
     enum class Source { NONE, YOUTUBE, RADIO }
     enum class Repeat { OFF, ALL, ONE }
@@ -73,14 +67,7 @@ class PlaybackManager(
         val shuffle: Boolean = false,
         val repeat: Repeat = Repeat.OFF,
         val crossfading: Boolean = false,
-        /** karaoke način: tekst na ekranu (i na tabletu) */
-        val karaoke: Boolean = false,
-        /** u karaoke načinu: true = svira original s vokalom, false = matrica */
-        val vocals: Boolean = false,
-        /** što prikazuje karaoke ekran: "video" / "lyrics"; null = automatski */
-        val karaokeView: String? = null,
-        val searchingKaraoke: Boolean = false,
-        /** SystemClock.elapsedRealtime() kad je [position] izmjerena */
+        /** SystemClock.elapsedRealtime() kad je [position] izmjerena (za tekst pjesme u ritmu) */
         val posAt: Long = 0L,
     )
 
@@ -111,7 +98,7 @@ class PlaybackManager(
 
     private var activeSlot = 0
     private val slotVideo = arrayOfNulls<String>(2)
-    private val pendingLoad = arrayOfNulls<Triple<String, Int, Double>>(2)
+    private val pendingLoad = arrayOfNulls<Pair<String, Int>>(2)
     private var pendingFade: Triple<Int, Int, Long>? = null
     private var fadeJob: Job? = null
     private var pendingFadeTimeout: Job? = null
@@ -138,9 +125,6 @@ class PlaybackManager(
     private var altEntryId = -1L
     private var altAttempts = 0
     private val triedIds = mutableSetOf<String>()
-    private var karaokeRemembered = false
-    /** videoId pjesme -> pronađene karaoke verzije (najbolja prva) */
-    private val karaokeCandidates = HashMap<String, List<Track>>()
 
     /** Aktivnost je u prvom planu (kad nije, JS timeri u WebViewu se usporavaju pa nadzor miruje). */
     var foreground = true
@@ -333,7 +317,7 @@ class PlaybackManager(
                     _state.update { it.copy(isPlaying = false) }
                 } else {
                     userPaused = false
-                    if (slotVideo[activeSlot] != cur.playTrack.videoId || s.source != Source.YOUTUBE) {
+                    if (slotVideo[activeSlot] != cur.track.videoId || s.source != Source.YOUTUBE) {
                         beginOnSlot(cur, Transition.CUT)
                     } else {
                         web.play(activeSlot)
@@ -443,79 +427,9 @@ class PlaybackManager(
         playJob = scope.launch {
             val resolved = withTimeoutOrNull(7000) { resolve(entry.track) } ?: entry.track
             Log.i(TAG, "pusti \"${entry.track.title}\" ${entry.track.kind} ${entry.track.videoId} -> ${resolved.kind} ${resolved.videoId}")
-            var e = entry.copy(track = resolved, karaokeTrack = null)
-            if (wantKaraokeVersion()) {
-                _state.update { it.copy(current = e) }
-                val k = nextKaraoke(resolved, emptySet())
-                if (k == null) say("Za \"${resolved.title}\" nema karaoke verzije — svira original s tekstom")
-                else Log.i(TAG, "karaoke \"${resolved.title}\" -> \"${k.title}\" ${k.videoId}")
-                e = e.copy(karaokeTrack = k)
-            }
-            beginOnSlot(e, t)
+            beginOnSlot(entry.copy(track = resolved), t)
         }
     }
-
-    // ---------------------------------------------------------------- karaoke
-
-    private fun wantKaraokeVersion() = _state.value.karaoke && !_state.value.vocals
-
-    /** Sljedeća karaoke verzija pjesme koja još nije isprobana (zapamćena, pa pronađene, pa nova pretraga). */
-    private suspend fun nextKaraoke(song: Track, exclude: Set<String>): Track? {
-        store.karaokeVersions.value[song.videoId]?.takeIf { it.videoId !in exclude }?.let { return it }
-        karaokeCandidates[song.videoId]?.let { list -> return list.firstOrNull { it.videoId !in exclude } }
-        _state.update { it.copy(searchingKaraoke = true) }
-        val list = withTimeoutOrNull(12_000) { runCatching { yt.karaokeVersions(song) }.getOrDefault(emptyList()) }.orEmpty()
-        _state.update { it.copy(searchingKaraoke = false) }
-        karaokeCandidates[song.videoId] = list
-        while (karaokeCandidates.size > 200) karaokeCandidates.remove(karaokeCandidates.keys.first())
-        return list.firstOrNull { it.videoId !in exclude }
-    }
-
-    /** Uključi/isključi karaoke. Uključivanjem pjesma koja svira kreće ispočetka bez vokala. */
-    fun setKaraoke(on: Boolean) {
-        val s = _state.value
-        if (s.karaoke == on) return
-        _state.update { it.copy(karaoke = on, vocals = false, karaokeView = null) }
-        val cur = s.current ?: return
-        if (s.source != Source.YOUTUBE) return
-        if (on) {
-            beginResolved(cur.copy(karaokeTrack = null), Transition.CUT)
-        } else if (cur.karaokeTrack != null) {
-            playJob?.cancel()
-            beginOnSlot(cur.copy(karaokeTrack = null), Transition.CUT, startAt = s.position)
-        }
-    }
-
-    /** U karaoke načinu: original s vokalom ili matrica (nastavlja otprilike na istom mjestu). */
-    fun setVocals(on: Boolean) {
-        val s = _state.value
-        if (!s.karaoke || s.vocals == on) return
-        _state.update { it.copy(vocals = on) }
-        val cur = s.current ?: return
-        if (s.source != Source.YOUTUBE) return
-        val pos = s.position
-        if (on) {
-            if (cur.karaokeTrack != null) {
-                playJob?.cancel()
-                beginOnSlot(cur.copy(karaokeTrack = null), Transition.CUT, startAt = pos)
-            }
-        } else if (cur.karaokeTrack == null) {
-            playJob?.cancel()
-            playJob = scope.launch {
-                val k = nextKaraoke(cur.track, emptySet())
-                if (k != null) beginOnSlot(cur.copy(karaokeTrack = k), Transition.CUT, startAt = pos)
-                else say("Za ovu pjesmu nema karaoke verzije")
-            }
-        }
-    }
-
-    /** Pjesma odmah kao karaoke (uključuje karaoke način). */
-    fun karaokeNow(track: Track) {
-        _state.update { it.copy(karaoke = true, vocals = false) }
-        playNow(track)
-    }
-
-    fun setKaraokeView(view: String?) = _state.update { it.copy(karaokeView = view) }
 
     /** Trenutna pozicija u ms (između dva javljanja playera dodaje proteklo vrijeme). */
     fun livePositionMs(): Long {
@@ -528,13 +442,6 @@ class PlaybackManager(
         return p.toLong()
     }
 
-    /** Video na karaoke ekranu: aktivni player preko cijelog WebViewa (inače oba stoje jedan do drugog). */
-    var videoVisible = false
-        set(v) {
-            field = v
-            web.show(if (v) activeSlot else -1)
-        }
-
     private suspend fun resolve(track: Track): Track {
         if (track.isSong) return track
         val r = yt.preferSong(track)
@@ -542,8 +449,8 @@ class PlaybackManager(
         return r
     }
 
-    private fun beginOnSlot(e: QueueEntry, t: Transition, startAt: Double = 0.0) {
-        val vid = e.playTrack.videoId
+    private fun beginOnSlot(e: QueueEntry, t: Transition) {
+        val vid = e.track.videoId
         val s = _state.value
 
         // radio van
@@ -564,7 +471,7 @@ class PlaybackManager(
             val from = activeSlot
             val to = 1 - from
             slotVideo[to] = vid
-            loadSlot(to, vid, 0, startAt)
+            loadSlot(to, vid, 0)
             activeSlot = to
             pendingFade = Triple(from, to, fadeMs)
             pendingFadeTimeout?.cancel()
@@ -579,9 +486,8 @@ class PlaybackManager(
             web.stop(other)
             slotVideo[other] = null
             slotVideo[activeSlot] = vid
-            loadSlot(activeSlot, vid, 100, startAt)
+            loadSlot(activeSlot, vid, 100)
         }
-        if (videoVisible) web.show(activeSlot)
 
         if (e.id != altEntryId) {
             altEntryId = e.id
@@ -598,7 +504,6 @@ class PlaybackManager(
         nudged = false
         startedOk = false
         countedPlay = false
-        karaokeRemembered = false
         lastYtState = YtWebPlayer.UNSTARTED
 
         _state.update {
@@ -607,21 +512,21 @@ class PlaybackManager(
                 current = e,
                 isPlaying = true,
                 isLoading = true,
-                position = startAt,
+                position = 0.0,
                 posAt = SystemClock.elapsedRealtime(),
-                duration = (e.playTrack.durationSec ?: 0).toDouble(),
+                duration = (e.track.durationSec ?: 0).toDouble(),
             )
         }
         saveQueue()
         maybeAutoFill()
     }
 
-    private fun loadSlot(slot: Int, vid: String, volume: Int, startAt: Double = 0.0) {
+    private fun loadSlot(slot: Int, vid: String, volume: Int) {
         if (web.isReady(slot)) {
             pendingLoad[slot] = null
-            web.load(slot, vid, startAt, volume)
+            web.load(slot, vid, 0.0, volume)
         } else {
-            pendingLoad[slot] = Triple(vid, volume, startAt)
+            pendingLoad[slot] = vid to volume
             if (web.apiFailed) web.reload()
         }
     }
@@ -696,23 +601,6 @@ class PlaybackManager(
         Log.w(TAG, "neuspjeh: $reason (${_state.value.current?.track?.title})")
         val cur = _state.value.current ?: return
         if (playJob?.isActive == true) return
-        if (cur.karaokeTrack != null) {
-            // matrica se ne može pustiti (npr. zabranjena ugradnja) -> druga matrica, pa original
-            if (store.karaokeVersions.value[cur.track.videoId]?.videoId == cur.karaokeTrack.videoId) store.forgetKaraoke(cur.track.videoId)
-            altAttempts++
-            playJob = scope.launch {
-                val alt = if (altAttempts <= MAX_KARAOKE_ALTERNATIVES) nextKaraoke(cur.track, triedIds) else null
-                if (alt != null) {
-                    say("Ova karaoke verzija se ne može pustiti — puštam drugu")
-                    beginOnSlot(cur.copy(karaokeTrack = alt), Transition.CUT)
-                } else {
-                    say("Karaoke verzija se ne može pustiti — svira original s tekstom")
-                    altAttempts = 0
-                    beginOnSlot(cur.copy(karaokeTrack = null), Transition.CUT)
-                }
-            }
-            return
-        }
         if (altAttempts < MAX_ALTERNATIVES) {
             altAttempts++
             playJob = scope.launch {
@@ -786,9 +674,9 @@ class PlaybackManager(
 
     override fun onPlayerReady(slot: Int) {
         if (slot !in 0..1) return
-        pendingLoad[slot]?.let { (vid, vol, start) ->
+        pendingLoad[slot]?.let { (vid, vol) ->
             pendingLoad[slot] = null
-            if (slotVideo[slot] == vid) web.load(slot, vid, start, vol)
+            if (slotVideo[slot] == vid) web.load(slot, vid, 0.0, vol)
         }
     }
 
@@ -850,11 +738,6 @@ class PlaybackManager(
             if (position > 8.0) {
                 failuresInRow = 0
                 identityErrors = 0
-                val ce = _state.value.current
-                if (!karaokeRemembered && ce?.karaokeTrack != null) {
-                    karaokeRemembered = true
-                    store.rememberKaraoke(ce.track.videoId, ce.karaokeTrack)
-                }
             }
         }
         lastPos = position
@@ -867,15 +750,14 @@ class PlaybackManager(
         _state.update {
             it.copy(
                 position = position,
-                posAt = t,
+                posAt = SystemClock.elapsedRealtime(),
                 duration = d,
                 isLoading = state == YtWebPlayer.BUFFERING || (state != YtWebPlayer.PLAYING && !startedOk),
                 isPlaying = if (userPaused) false else it.isPlaying,
             )
         }
         val cf = crossfadeSec
-        // u karaokeu nema stapanja: pjesma se otpjeva do kraja, sljedeća kreće čisto
-        if (cf > 0 && !_state.value.karaoke && !crossfadeTriggered && !userPaused && state == YtWebPlayer.PLAYING &&
+        if (cf > 0 && !crossfadeTriggered && !userPaused && state == YtWebPlayer.PLAYING &&
             d > cf * 2 + 5 && d - position <= cf
         ) {
             crossfadeTriggered = true
@@ -1008,7 +890,6 @@ class PlaybackManager(
     companion object {
         private const val TAG = "JukeboxYT"
         private const val MAX_ALTERNATIVES = 2
-        private const val MAX_KARAOKE_ALTERNATIVES = 3
         private const val START_TIMEOUT_MS = 30_000L
         private const val STALL_NUDGE_MS = 8_000L
         private const val STALL_TIMEOUT_MS = 25_000L

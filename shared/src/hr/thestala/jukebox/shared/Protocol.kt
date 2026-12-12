@@ -52,7 +52,7 @@ data class RemoteState(
     val artist: String? = null,
     val album: String? = null,
     val thumbnail: String? = null,
-    /** YouTube video koji box upravo svira (za karaoke video na tabletu). */
+    /** YouTube video koji box upravo svira (za utišani video na tabletu). */
     val videoId: String? = null,
     /** Sekunde; vrijede u trenutku slanja (tablet sam dodaje proteklo vrijeme). */
     val position: Double = 0.0,
@@ -61,13 +61,9 @@ data class RemoteState(
     val stationLogo: String? = null,
     val radioTitle: String? = null,
     val next: List<RemoteTrack> = emptyList(),
-    val karaoke: Boolean = false,
-    val vocals: Boolean = true,
-    /** Video koji svira je karaoke verzija / matrica. */
-    val karaokeVersion: Boolean = false,
-    /** video | lyrics — što box trenutno prikazuje na karaoke ekranu. */
-    val karaokeView: String = "lyrics",
-    /** Ključ teksta pjesme ([RemoteLyrics.key]); null = nema teksta. */
+    /** Na boxu je otvoren ekran s tekstom pjesme (tablet ga tada i sam prikaže). */
+    val lyricsOpen: Boolean = false,
+    /** Ključ teksta pjesme koja svira ([RemoteLyrics.key]); null = tekst nije pronađen. */
     val lyricsKey: String? = null,
     /** Pomak teksta u ms (+ = tekst kasni). */
     val offsetMs: Int = 0,

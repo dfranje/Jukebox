@@ -15,8 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
 /**
- * Jukebox Ekran: tablet koji uvijek pokazuje što svira na Jukeboxu, a u karaoke
- * načinu tekst pjesme ili (utišani) video. Sam pronađe box na istoj mreži.
+ * Jukebox Ekran: tablet koji uvijek pokazuje što svira na Jukeboxu, a kad pjesma ima
+ * tekst, i tekst (ili utišani video). Sam pronađe box na istoj mreži.
  */
 class MainActivity : ComponentActivity() {
 
@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var link: BoxLink
     private var videoOrNull: TabletVideo? = null
 
-    /** WebView se stvara tek kad zatreba (karaoke video). */
+    /** WebView se stvara tek kad zatreba (utišani video uz tekst). */
     private val video: TabletVideo
         get() = videoOrNull ?: TabletVideo(this).also { videoOrNull = it }
 

@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /**
- * Tekstovi pjesama za karaoke.
+ * Tekstovi pjesama (traže se sami za svaku pjesmu koja svira).
  *  1) LRCLIB (besplatno, bez ključa) — tekst s vremenskim oznakama za većinu poznatijih pjesama
  *  2) YouTube Music — tekst bez oznaka (LyricFind / Musixmatch)
  */
@@ -59,6 +59,9 @@ class LyricsRepo(private val http: OkHttpClient, private val yt: YtMusic) {
         missing[key]?.let { if (System.currentTimeMillis() - it < 20 * 60_000) return null }
         val r = withContext(Dispatchers.IO) { runCatching { find(song) }.onFailure { Log.w(TAG, "tekst: $it") }.getOrNull() }
         if (r != null) cache[key] = r else missing[key] = System.currentTimeMillis()
+        // traži se za svaku pjesmu, pa predmemorija ne smije rasti bez kraja
+        if (cache.size > 300) cache.keys.take(cache.size - 250).forEach { cache.remove(it) }
+        if (missing.size > 500) missing.keys.take(missing.size - 400).forEach { missing.remove(it) }
         Log.i(TAG, "tekst \"${song.title}\": ${r?.let { "${it.source}, ${if (it.hasSynced) "${it.synced.size} redaka s oznakama" else "bez oznaka"}" } ?: "nema"}")
         return r
     }
@@ -171,7 +174,7 @@ class LyricsRepo(private val http: OkHttpClient, private val yt: YtMusic) {
     }
 
     companion object {
-        private const val TAG = "JukeboxKaraoke"
+        private const val TAG = "JukeboxLyrics"
         private const val BASE = "https://lrclib.net/"
     }
 }

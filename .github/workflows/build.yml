@@ -73,47 +73,17 @@ jobs:
             out/jukebox-tablet.apk
             out/jukebox-magisk.zip
 
-  screenshots:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: jukebox-apk
-          path: out
-
-      - name: Omogući KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Emulator 1920x1080 + snimke ekrana
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          arch: x86_64
-          target: google_apis
-          profile: pixel_c
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash .github/scripts/screenshots.sh out/jukebox.apk shots out/jukebox-tablet.apk
-
-      - name: Objavi APK i snimke (release "jukebox-latest")
-        if: always()
+      # bez emulatora: APK-ovi se samo izgrade i objave (provjera se radi lokalnim buildom)
+      - name: Objavi APK-ove (release "jukebox-latest")
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -la out shots || true
+          ls -la out
           gh release delete jukebox-latest --yes --cleanup-tag || true
           gh release delete yt-test --yes --cleanup-tag || true   # stari dijagnostički test playera
           files="out/jukebox.apk"
           [ -f out/jukebox-tablet.apk ] && files="$files out/jukebox-tablet.apk"
           [ -f out/jukebox-magisk.zip ] && files="$files out/jukebox-magisk.zip"
-          for f in shots/*; do [ -f "$f" ] && files="$files $f"; done
           gh release create jukebox-latest $files \
             --target "${GITHUB_SHA}" \
             --prerelease \

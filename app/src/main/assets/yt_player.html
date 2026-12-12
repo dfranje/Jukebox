@@ -90,15 +90,6 @@
   function jbStop(i) { try { players[i].stopVideo(); } catch (e) {} }
   function jbSeek(i, t) { try { players[i].seekTo(t, true); } catch (e) {} }
   function jbVol(i, v) { try { players[i].setVolume(v); } catch (e) {} }
-  // karaoke ekran: player i preko cijele površine (drugi ostaje iza njega); -1 = jedan do drugog
-  function jbShow(i) {
-    for (var k = 0; k < 2; k++) {
-      var el = document.getElementById('slot' + k);
-      if (!el) continue;
-      if (i < 0) { el.style.left = (k * 50) + '%'; el.style.width = '50%'; el.style.zIndex = 1; }
-      else { el.style.left = '0'; el.style.width = '100%'; el.style.zIndex = (k === i) ? 2 : 1; }
-    }
-  }
 
   (function () {
     var tag = document.createElement('script');
