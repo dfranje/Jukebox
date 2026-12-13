@@ -29,13 +29,21 @@ ispravna (SHA-256) i instaliraju je:
   **Postavke → Nadogradnja → Provjeri sada / Instaliraj sada**. Tamo se
   automatska nadogradnja može i isključiti (**Ručno**).
 - **Jukebox Ekran (tablet)**: instalira se sam dok je otvoren. Ručno:
-  dodir na postavke (adresa) → **Provjeri nadogradnju**.
+  postavke (zupčanik) → **Nadogradnja → Provjeri nadogradnju**.
 
 Na Androidu 12 i novijem instalacija ide sama, bez ikakvog pitanja. Na
 starijim Androidima Android pokaže svoj prozor **Instaliraj** (na rootanom
 boxu ide sama). Prvi put Android može tražiti da se Jukeboxu dopusti
 instaliranje aplikacija (gumb **Dopusti instaliranje**). Android sam
 provjerava da je nova verzija potpisana istim ključem kao instalirana.
+
+Stariji Androidi (do 7.0) nemaju sve korijenske certifikate kojima GitHub
+danas potpisuje veze (npr. Let's Encrypt ISRG Root X1 za datoteke izdanja) i
+javljali bi „Trust anchor for certification path not found”. Zato aplikacije
+za nadogradnju uz certifikate sustava vjeruju i nekolicini ugrađenih
+(`shared/.../UpdateRoots.kt`, iz Mozillinog popisa). CI svaki put provjeri da
+GitHub prolazi samo s njima (korak „Certifikati za nadogradnju”). Ako
+provjera i dalje ne uspije, provjeri datum i vrijeme na uređaju.
 
 ### Ključ za potpis (jednom)
 
@@ -192,8 +200,12 @@ pjesme.
 3. Ako ga ne pronađe (neki routeri blokiraju takve pakete), na tabletu dodirni
    **Upiši adresu boxa ručno** i upiši IP adresu boxa. Ona piše na Jukeboxu u
    **Postavke → Tablet zaslon**. U routeru je dobro boxu dati stalnu adresu.
-4. Po želji postavi Jukebox Ekran kao početni zaslon tableta. Tablet se tada
-   pali ravno u Jukebox Ekran, a ekran se ne gasi dok je aplikacija otvorena.
+4. Po želji postavi Jukebox Ekran kao početni zaslon tableta: postavke
+   (zupčanik) → **Početni zaslon → Postavi kao početni zaslon**. Tablet se
+   tada pali ravno u Jukebox Ekran, tipka Home vraća u njega, a ekran se ne
+   gasi dok je aplikacija otvorena. Ostale aplikacije i postavke tableta
+   otvaraju se iz istih postavki (**Aplikacije**, **Postavke tableta**), a
+   početni zaslon se vraća na stari s **Promijeni početni zaslon**.
 
 Tablet samo prikazuje i ne šalje boxu nikakve naredbe. Prikaz na tabletu
 isključuje se u **Postavke → Tablet zaslon** na boxu.
@@ -219,5 +231,6 @@ isključuje se u **Postavke → Tablet zaslon** na boxu.
 - `core/lyrics/`, `player/LyricsService.kt` – automatsko traženje teksta pjesme
 - `remote/` – server za tablet (NSD + UDP beacon + TCP, JSON po retku)
 - `app/src/test/` – testovi parsera (`./gradlew :app:testReleaseUnitTest`)
-- `shared/` – kod koji koriste obje aplikacije (protokol, LRC, prikaz teksta)
+- `shared/` – kod koji koriste obje aplikacije (protokol, LRC, prikaz teksta,
+  nadogradnja, početni zaslon)
 - `tablet/` – aplikacija Jukebox Ekran

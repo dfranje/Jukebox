@@ -2,6 +2,24 @@ package hr.thestala.jukebox.tablet
 
 import android.os.SystemClock
 import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import hr.thestala.jukebox.shared.Launcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -193,7 +211,7 @@ private fun T(
 // ---------------------------------------------------------------- korijen
 
 @Composable
-fun TabletApp(link: BoxLink, updater: Updater, videoProvider: () -> TabletVideo) {
+fun TabletApp(link: BoxLink, updater: Updater, home: TabletHome, videoProvider: () -> TabletVideo) {
     val ui by link.ui.collectAsState()
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -213,7 +231,7 @@ fun TabletApp(link: BoxLink, updater: Updater, videoProvider: () -> TabletVideo)
                 val landscape = wPx >= hPx
                 val d = if (landscape) minOf(wPx / 1000f, hPx / 600f) else minOf(wPx / 600f, hPx / 1000f)
                 CompositionLocalProvider(LocalDensity provides Density(d.coerceAtLeast(0.4f), 1f)) {
-                    Screen(ui, link, updater, videoProvider, landscape)
+                    Screen(ui, link, updater, home, videoProvider, landscape)
                 }
             }
         }
@@ -221,8 +239,14 @@ fun TabletApp(link: BoxLink, updater: Updater, videoProvider: () -> TabletVideo)
 }
 
 @Composable
-private fun Screen(ui: BoxLink.Ui, link: BoxLink, updater: Updater, videoProvider: () -> TabletVideo, landscape: Boolean) {
+private fun Screen(ui: BoxLink.Ui, link: BoxLink, updater: Updater, home: TabletHome, videoProvider: () -> TabletVideo, landscape: Boolean) {
     var showSettings by remember { mutableStateOf(false) }
+    var showApps by remember { mutableStateOf(false) }
+    // tipka Home (Jukebox Ekran je početni zaslon): natrag na glavni ekran
+    LaunchedEffect(home.homePresses) {
+        showSettings = false
+        showApps = false
+    }
     val now = rememberNow(1000)
     val st = ui.state
     val connected = ui.status == BoxLink.Status.CONNECTED
@@ -278,7 +302,8 @@ private fun Screen(ui: BoxLink.Ui, link: BoxLink, updater: Updater, videoProvide
             }
         }
     }
-    if (showSettings) SettingsDialog(link, ui, updater) { showSettings = false }
+    if (showApps) AppsScreen(home, landscape) { showApps = false }
+    if (showSettings) SettingsDialog(link, ui, updater, home, onApps = { showApps = true }) { showSettings = false }
 }
 
 // ---------------------------------------------------------------- zajednički dijelovi
@@ -803,23 +828,27 @@ private fun NoLyrics(st: RemoteState) {
 
 // ---------------------------------------------------------------- postavke
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, onClose: () -> Unit) {
+private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, home: TabletHome, onApps: () -> Unit, onClose: () -> Unit) {
     var text by remember { mutableStateOf(link.sessionHost ?: link.manualHost) }
     val up by updater.status.collectAsState()
     val needsPermission = remember(up.phase) { updater.needsInstallPermission() }
+    val isHome = remember(home.tick) { home.isHome() }
     AlertDialog(
         onDismissRequest = onClose,
         containerColor = C.Panel,
-        title = { T("Adresa Jukeboxa", 22.sp, FontWeight.ExtraBold) },
+        title = { T("Postavke", 22.sp, FontWeight.ExtraBold) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Label("ADRESA JUKEBOXA")
+                Spacer(Modifier.height(6.dp))
                 T(
                     "Tablet sam pronađe Jukebox na istoj Wi-Fi mreži. Ako to ne uspije, upiši IP adresu boxa " +
                         "(piše na Jukeboxu u Postavke → Tablet zaslon).",
                     15.sp, color = C.Text2, lineHeight = 21.sp,
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.filter { c -> c.isLetterOrDigit() || c in ".:-" } },
@@ -828,7 +857,7 @@ private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, onCl
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 T(
                     when (ui.status) {
                         BoxLink.Status.CONNECTED -> "Spojeno: ${ui.state?.box ?: ui.boxName ?: "Jukebox"} (${ui.host})"
@@ -837,7 +866,28 @@ private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, onCl
                     },
                     14.sp, color = C.Text3,
                 )
-                Spacer(Modifier.height(16.dp))
+
+                Spacer(Modifier.height(20.dp))
+                Label("POČETNI ZASLON")
+                Spacer(Modifier.height(6.dp))
+                T(
+                    if (isHome) "Jukebox Ekran je početni zaslon: tablet ga sam otvori kad se upali, a tipka Home vraća ovamo."
+                    else "Postavi Jukebox Ekran kao početni zaslon pa će ga tablet sam otvoriti kad se upali.",
+                    14.sp, color = C.Text2, lineHeight = 20.sp,
+                )
+                FlowRow {
+                    if (isHome) {
+                        TextButton(onClick = { home.changeHome() }) { Text("Promijeni početni zaslon") }
+                    } else {
+                        TextButton(onClick = { home.requestHome() }) { Text("Postavi kao početni zaslon") }
+                    }
+                    TextButton(onClick = { onClose(); onApps() }) { Text("Aplikacije") }
+                    TextButton(onClick = { home.openTabletSettings() }) { Text("Postavke tableta") }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Label("NADOGRADNJA")
+                Spacer(Modifier.height(6.dp))
                 T(
                     "Verzija ${updater.currentName} · " + when (up.phase) {
                         Updater.Phase.CHECKING -> "provjeravam ima li nova…"
@@ -848,9 +898,9 @@ private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, onCl
                         Updater.Phase.ERROR -> up.error ?: "nadogradnja nije uspjela"
                         Updater.Phase.IDLE -> "nove verzije se instaliraju same"
                     },
-                    14.sp, color = C.Text3,
+                    14.sp, color = C.Text2, lineHeight = 20.sp,
                 )
-                Row {
+                FlowRow {
                     TextButton(onClick = { updater.checkNow(installAfter = true) }) {
                         Text(if (up.phase == Updater.Phase.READY) "Instaliraj sada" else "Provjeri nadogradnju")
                     }
@@ -875,4 +925,81 @@ private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, onCl
             }) { Text("Automatski") }
         },
     )
+}
+
+// ---------------------------------------------------------------- ostale aplikacije
+
+private class AppTile(val app: Launcher.AppEntry, val icon: ImageBitmap?)
+
+/** Ostale aplikacije na tabletu (Jukebox Ekran je početni zaslon pa se odavde otvaraju). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AppsScreen(home: TabletHome, landscape: Boolean, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val apps by produceState<List<AppTile>?>(null, home.tick) {
+        value = withContext(Dispatchers.IO) {
+            home.apps().map { AppTile(it, runCatching { it.icon?.toBitmap(128, 128)?.asImageBitmap() }.getOrNull()) }
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().background(C.Bg)
+            // dodiri ne prolaze do ekrana ispod
+            .clickable(remember { MutableInteractionSource() }, indication = null) {}
+            .padding(horizontal = 26.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("Aplikacije", 24.sp, FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(C.Soft)
+                    .clickable { home.openTabletSettings() }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Settings, null, tint = C.Text, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                T("Postavke tableta", 15.sp, FontWeight.SemiBold)
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(C.Soft).clickable(onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Close, "Zatvori", tint = C.Text, modifier = Modifier.size(24.dp))
+            }
+        }
+        T("Dugi dodir: podaci o aplikaciji · tipka Home vraća u Jukebox Ekran", 14.sp, color = C.Text3)
+        Spacer(Modifier.height(12.dp))
+        val list = apps
+        when {
+            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = C.Accent)
+            }
+            list.isEmpty() -> T("Nema drugih aplikacija.", 16.sp, color = C.Text2)
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(if (landscape) 7 else 4),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(list, key = { it.app.pkg }) { a ->
+                    Column(
+                        Modifier.clip(RoundedCornerShape(14.dp)).background(C.Panel)
+                            .combinedClickable(onClick = { home.open(a.app) }, onLongClick = { home.openAppInfo(a.app) })
+                            .padding(vertical = 14.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (a.icon != null) {
+                            Image(a.icon, null, Modifier.size(56.dp))
+                        } else {
+                            Icon(Icons.Rounded.Android, null, tint = C.Text2, modifier = Modifier.size(56.dp))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        T(a.app.label, 13.sp, FontWeight.Medium, maxLines = 2, align = TextAlign.Center)
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+    }
 }

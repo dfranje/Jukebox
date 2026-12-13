@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var link: BoxLink
     private lateinit var updater: Updater
+    private lateinit var home: TabletHome
     @Volatile private var resumed = false
     private var videoOrNull: TabletVideo? = null
 
@@ -36,6 +38,17 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
+
+        home = TabletHome(this)
+        // kao početni zaslon tipka Natrag ne izlazi iz Jukebox Ekrana (Android bi ga samo ponovno otvorio)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (home.isHome()) return
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                isEnabled = true
+            }
+        })
 
         link = BoxLink(this, scope)
         applyIntent(intent)
@@ -50,12 +63,14 @@ class MainActivity : ComponentActivity() {
             canAutoInstall = { resumed },
         ).also { it.start() }
 
-        setContent { TabletApp(link, updater, videoProvider = { video }) }
+        setContent { TabletApp(link, updater, home, videoProvider = { video }) }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // tipka Home dok je Jukebox Ekran početni zaslon
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) home.onHomePressed()
         applyIntent(intent)
     }
 
@@ -84,6 +99,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        home.onResume()
     }
 
     override fun onPause() {

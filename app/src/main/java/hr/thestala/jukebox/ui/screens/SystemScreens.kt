@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import hr.thestala.jukebox.shared.Launcher
 import hr.thestala.jukebox.system.BtAmp
 import hr.thestala.jukebox.system.SystemTools
 import hr.thestala.jukebox.ui.AppState
@@ -358,7 +359,7 @@ private fun DeviceRow(d: BtAmp.Dev, selected: Boolean, link: BtAmp.Link, onClick
 // =====================================================================
 // OSTALE APLIKACIJE (Jukebox je početni zaslon)
 // =====================================================================
-private class AppTile(val entry: SystemTools.AppEntry, val icon: ImageBitmap?)
+private class AppTile(val entry: Launcher.AppEntry, val icon: ImageBitmap?)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

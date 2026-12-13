@@ -146,3 +146,12 @@ jobs:
             --notes "Instaliraj jukebox.apk na Android box, a jukebox-tablet.apk (Jukebox Ekran) na tablet. Izrađeno iz grane ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Ključ za potpis (SHA-256): $(cut -c1-16 "$RUNNER_TEMP/key-sha256.txt")… (isti u svakom buildu)."
           # version.json zadnji: aplikacije ga vide tek kad su APK-ovi već na mjestu
           gh release upload jukebox-latest out/version.json
+
+      # Nadogradnja i na starim Androidima (tablet s Androidom 5–7): GitHubovi poslužitelji
+      # moraju proći SAMO s certifikatima ugrađenima u aplikaciju (shared/.../UpdateRoots.kt).
+      # Ne zaustavlja izdanje (noviji Androidi imaju svoje certifikate), ali korak pocrveni.
+      - name: Certifikati za nadogradnju (stari Android)
+        continue-on-error: true
+        env:
+          JUKEBOX_NET_TESTS: "1"
+        run: ./gradlew --no-daemon :app:testReleaseUnitTest --tests 'hr.thestala.jukebox.shared.UpdateTlsTest' --rerun -i | { grep -E "jukebox.*->|UpdateTlsTest|FAILED|BUILD" || true; }

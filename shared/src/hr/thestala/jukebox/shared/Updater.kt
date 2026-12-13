@@ -29,6 +29,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import javax.net.ssl.HttpsURLConnection
 
 /** Opis zadnjeg builda: version.json u izdanju "jukebox-latest" (izrađuje ga GitHub Actions). */
 @Serializable
@@ -189,7 +190,7 @@ class Updater(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            fail("Provjera nije uspjela (${e.message ?: e.javaClass.simpleName})")
+            fail("Provjera nije uspjela (${reason(e)})")
             return
         }
         val now = System.currentTimeMillis()
@@ -211,7 +212,7 @@ class Updater(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            fail("Preuzimanje nije uspjelo (${e.message ?: e.javaClass.simpleName})")
+            fail("Preuzimanje nije uspjelo (${reason(e)})")
             return
         }
         ready = info to file
@@ -282,6 +283,8 @@ class Updater(
             useCaches = false
             setRequestProperty("User-Agent", "Jukebox/1.0 (Android)")
             setRequestProperty("Cache-Control", "no-cache")
+            // stariji Androidi nemaju sve GitHubove korijenske certifikate
+            if (this is HttpsURLConnection) sslSocketFactory = UpdateTls.socketFactory
         }
 
     // ------------------------------------------------------------------ instalacija
@@ -390,6 +393,20 @@ class Updater(
         if (registered) return
         ContextCompat.registerReceiver(ctx, receiver, IntentFilter(actionStatus), ContextCompat.RECEIVER_NOT_EXPORTED)
         registered = true
+    }
+
+    /** Razumljiv razlog greške u mreži (umjesto Javine poruke). */
+    private fun reason(e: Exception): String {
+        val chain = generateSequence(e as Throwable) { it.cause }.take(6).toList()
+        return when {
+            chain.any { it is java.net.UnknownHostException } -> "nema interneta ili GitHub nije dostupan"
+            chain.any { it is java.net.SocketTimeoutException || it is java.net.ConnectException } -> "GitHub ne odgovara"
+            chain.any { it is java.security.cert.CertificateExpiredException || it is java.security.cert.CertificateNotYetValidException } ->
+                "provjeri datum i vrijeme na uređaju"
+            chain.any { it is javax.net.ssl.SSLException || it is java.security.cert.CertificateException } ->
+                "sigurna veza s GitHubom nije uspjela: " + (chain.last().message ?: chain.last().javaClass.simpleName).take(90)
+            else -> e.message ?: e.javaClass.simpleName
+        }
     }
 
     private fun fail(text: String) {
