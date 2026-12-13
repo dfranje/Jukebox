@@ -185,7 +185,23 @@ fun PlayerBar(state: AppState, modifier: Modifier = Modifier) {
             exit = fadeOut(),
             modifier = Modifier.offset(x = 1298.dp, y = 33.dp),
         ) {
-            CtrlIcon(Icons.Rounded.Lyrics, active = true, size = 32.dp, activeColor = JB.Cyan) { state.lyricsOpen = true }
+            // spojen tablet: tekst se otvara samo na tabletu, a isti gumb ga tamo i zatvara
+            val open by state.c.lyricsSvc.open.collectAsState()
+            val onTablet by state.c.lyricsSvc.onlyOnTablet.collectAsState()
+            val shownOnTablet = open && onTablet
+            Box(
+                Modifier.clip(CircleShape).background(if (shownOnTablet) JB.Cyan.copy(alpha = 0.22f) else Color.Transparent),
+            ) {
+                CtrlIcon(Icons.Rounded.Lyrics, active = true, size = 32.dp, activeColor = JB.Cyan) {
+                    if (shownOnTablet) {
+                        state.lyricsOpen = false
+                        state.toast("Tekst pjesme zatvoren na tabletu")
+                    } else {
+                        state.lyricsOpen = true
+                        if (state.lyricsOnTablet) state.toast("Tekst pjesme je na tabletu")
+                    }
+                }
+            }
         }
 
         // ---------------- favorit + glasnoća

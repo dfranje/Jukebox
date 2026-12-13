@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -63,6 +64,16 @@ class DisplayServer(
     private var nsdListener: NsdManager.RegistrationListener? = null
 
     fun bind() {
+        // tekst otvoren samo za tablet, a tableta više nema (ugašen, izvan mreže): zatvori ga,
+        // da gumb na boxu opet normalno otvara tekst
+        scope.launch {
+            clientCount.collectLatest { n ->
+                if (n == 0 && lyricsSvc.onlyOnTablet.value) {
+                    delay(TABLET_GONE_MS)
+                    if (lyricsSvc.open.value && lyricsSvc.onlyOnTablet.value) lyricsSvc.setOpen(false)
+                }
+            }
+        }
         scope.launch {
             store.settings.map { it.tabletDisplay to it.boxName }.distinctUntilChanged().collect { (on, _) ->
                 stop()
@@ -308,6 +319,8 @@ class DisplayServer(
 
     companion object {
         private const val TAG = "JukeboxTablet"
+        /** Toliko bez ijednog tableta i tekst otvoren samo za tablet se zatvori. */
+        private const val TABLET_GONE_MS = 20_000L
 
         /** IPv4 adrese boxa na lokalnoj mreži (za ručni upis na tabletu). */
         fun localAddresses(): List<String> = runCatching {

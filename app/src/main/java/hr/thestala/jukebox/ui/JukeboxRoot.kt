@@ -100,6 +100,8 @@ fun JukeboxRoot(state: AppState) {
 
     // ekran s tekstom pjesme (stanje je u LyricsService jer ga prati i tablet)
     val lyricsOpen by state.c.lyricsSvc.open.collectAsState()
+    // otvoren dok je tablet spojen: tekst je samo na tabletu
+    val lyricsOnTablet by state.c.lyricsSvc.onlyOnTablet.collectAsState()
 
     Box(Modifier.fillMaxSize().background(JB.Bg)) {
         // Skriveni YouTube player. Mora biti u prozoru (i ne premalen) da bi svirao,
@@ -153,7 +155,7 @@ fun JukeboxRoot(state: AppState) {
             PlayerHost(state, Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 130.dp).size(480.dp, 270.dp))
         }
 
-        if (lyricsOpen) LyricsOverlay(state)
+        if (lyricsOpen && !lyricsOnTablet) LyricsOverlay(state)
 
         state.trackDialog?.let { TrackDialog(state, it) }
         state.textRequest?.let { TextDialog(state, it) }

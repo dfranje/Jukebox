@@ -181,16 +181,20 @@ preko cijelog ekrana, a pjesma i dalje svira.
 - Ako tekst kasni ili žuri, pomakni ga s **−/+** (pamti se po pjesmi).
 - Tekst sljedeće pjesme u redu dohvati se unaprijed, pa je gumb odmah tu.
 - Kad pjesma nema teksta (ili svira radio), gumba nema.
+- Ako je spojen tablet (Jukebox Ekran), gumb otvara tekst **samo na tabletu**,
+  a box ostaje kakav jest. Gumb je tada osvijetljen, a ponovni dodir zatvara
+  tekst na tabletu. Ako tablet nestane s mreže na dulje od 20 s, tekst se
+  zatvori pa gumb opet normalno otvara tekst na boxu.
 
 ## Tablet: Jukebox Ekran
 
 Druga, mala aplikacija za tablet. Uvijek pokazuje što svira na Jukeboxu
 (naslovnica, pjesma, napredak, sljedeće u redu, radio stanica). Kad pjesma
 ima tekst, na tabletu se pojavi gumb **Tekst pjesme**. Kad se tekst otvori na
-boxu, tablet ga sam prikaže. Na tabletu se umjesto teksta može gledati i
+boxu, prikaže se samo na tabletu. Na tabletu se umjesto teksta može gledati i
 **video** pjesme: utišan je i ide usklađeno s boxom, a zvuk ide samo preko
-pojačala. **Tekst / Video** gore desno bira prikaz, a **X** vraća na prikaz
-pjesme.
+pojačala. Svi gumbi tableta su u donjoj traci: **Tekst / Video** bira prikaz,
+**Zatvori** vraća na prikaz pjesme, a zupčanik dolje desno otvara postavke.
 
 1. Na tabletu preuzmi `jukebox-tablet.apk`
    ([preuzmi](https://github.com/dfranje/Jukebox/releases/download/jukebox-latest/jukebox-tablet.apk))

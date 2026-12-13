@@ -2,6 +2,9 @@ package hr.thestala.jukebox.tablet
 
 import android.os.SystemClock
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.RowScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -139,6 +142,8 @@ private val Inter = FontFamily(
 )
 
 private const val VIDEO = "video"
+/** Visina donje trake s gumbima. */
+private val BOTTOM_BAR = 72.dp
 private const val LYRICS = "lyrics"
 
 private val HR: Locale = Locale.forLanguageTag("hr-HR")
@@ -273,7 +278,7 @@ private fun Screen(ui: BoxLink.Ui, link: BoxLink, updater: Updater, home: Tablet
         }
         if (!connected && !stale && st != null) {
             Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp)
                     .clip(RoundedCornerShape(50)).background(Color(0xE6201A2E))
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -309,7 +314,7 @@ private fun Screen(ui: BoxLink.Ui, link: BoxLink, updater: Updater, home: Tablet
 // ---------------------------------------------------------------- zajednički dijelovi
 
 @Composable
-private fun TopBar(ui: BoxLink.Ui, onSettings: () -> Unit, showClock: Boolean = true) {
+private fun TopBar(ui: BoxLink.Ui, showClock: Boolean = true) {
     val clock by produceState("") {
         val f = SimpleDateFormat("HH:mm", HR)
         while (true) {
@@ -329,13 +334,45 @@ private fun TopBar(ui: BoxLink.Ui, onSettings: () -> Unit, showClock: Boolean = 
         Box(Modifier.size(9.dp).clip(CircleShape).background(if (connected) C.Green else C.Danger))
         Spacer(Modifier.weight(1f))
         if (showClock) T(clock, 20.sp, FontWeight.SemiBold, C.Text2)
-        Spacer(Modifier.width(6.dp))
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onSettings),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Settings, "Postavke", tint = C.Text3, modifier = Modifier.size(22.dp))
-        }
+    }
+}
+
+/** Donja traka: na tabletu su svi gumbi dolje — lijevo gumbi ekrana, desno postavke. */
+@Composable
+private fun BottomBar(onSettings: () -> Unit, buttons: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().height(BOTTOM_BAR).padding(horizontal = 22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        buttons()
+        Spacer(Modifier.weight(1f))
+        RoundButton(Icons.Rounded.Settings, "Postavke", onSettings)
+    }
+}
+
+@Composable
+private fun RoundButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(50.dp).clip(CircleShape).background(C.Soft).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, desc, tint = C.Text2, modifier = Modifier.size(25.dp))
+    }
+}
+
+@Composable
+private fun Pill(text: String, icon: ImageVector, primary: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.height(50.dp).clip(RoundedCornerShape(50))
+            .background(if (primary) C.Grad else SolidColor(C.Soft))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (primary) Color.White else C.Text, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        T(text, 16.sp, FontWeight.Bold, if (primary) Color.White else C.Text, maxLines = 1)
     }
 }
 
@@ -446,48 +483,46 @@ private fun NextList(items: List<RemoteTrack>, max: Int) {
 @Composable
 private fun ConnectScreen(ui: BoxLink.Ui, link: BoxLink, onSettings: () -> Unit) {
     val ip = remember(ui.status) { localIp() }
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Image(painterResource(R.drawable.logo_icon), null, Modifier.size(96.dp))
-        Spacer(Modifier.height(18.dp))
-        T("Jukebox Ekran", 34.sp, FontWeight.ExtraBold)
-        Spacer(Modifier.height(30.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(Modifier.size(22.dp), color = C.Accent, strokeWidth = 3.dp)
-            Spacer(Modifier.width(14.dp))
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Image(painterResource(R.drawable.logo_icon), null, Modifier.size(96.dp))
+            Spacer(Modifier.height(18.dp))
+            T("Jukebox Ekran", 34.sp, FontWeight.ExtraBold)
+            Spacer(Modifier.height(30.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = C.Accent, strokeWidth = 3.dp)
+                Spacer(Modifier.width(14.dp))
+                T(
+                    when (ui.status) {
+                        BoxLink.Status.SEARCHING -> if (ui.lost) "Veza prekinuta — tražim Jukebox…" else "Tražim Jukebox na mreži…"
+                        BoxLink.Status.CONNECTING -> "Spajam se na ${ui.host ?: "Jukebox"}…"
+                        BoxLink.Status.CONNECTED -> "Spojeno — čekam podatke…"
+                    },
+                    20.sp, FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
             T(
-                when (ui.status) {
-                    BoxLink.Status.SEARCHING -> if (ui.lost) "Veza prekinuta — tražim Jukebox…" else "Tražim Jukebox na mreži…"
-                    BoxLink.Status.CONNECTING -> "Spajam se na ${ui.host ?: "Jukebox"}…"
-                    BoxLink.Status.CONNECTED -> "Spojeno — čekam podatke…"
+                "Tablet i Jukebox moraju biti na istoj Wi-Fi mreži.\nNa Jukeboxu: Postavke → Tablet zaslon → Uključeno.",
+                16.sp, color = C.Text3, align = TextAlign.Center, lineHeight = 24.sp,
+            )
+            Spacer(Modifier.height(18.dp))
+            val manual = link.manualHost
+            T(
+                buildString {
+                    append("IP tableta: ").append(ip ?: "nije spojen na mrežu")
+                    if (manual.isNotBlank()) append("   ·   ručna adresa boxa: ").append(manual)
                 },
-                20.sp, FontWeight.SemiBold,
+                14.sp, color = C.Text3, align = TextAlign.Center,
             )
         }
-        Spacer(Modifier.height(14.dp))
-        T(
-            "Tablet i Jukebox moraju biti na istoj Wi-Fi mreži.\nNa Jukeboxu: Postavke → Tablet zaslon → Uključeno.",
-            16.sp, color = C.Text3, align = TextAlign.Center, lineHeight = 24.sp,
-        )
-        Spacer(Modifier.height(28.dp))
-        Box(
-            Modifier.clip(RoundedCornerShape(50)).background(C.Soft).clickable(onClick = onSettings)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-        ) {
-            T("Upiši adresu boxa ručno", 16.sp, FontWeight.Bold)
+        BottomBar(onSettings) {
+            Pill("Upiši adresu boxa ručno", Icons.Rounded.Edit, onClick = onSettings)
         }
-        Spacer(Modifier.height(18.dp))
-        val manual = link.manualHost
-        T(
-            buildString {
-                append("IP tableta: ").append(ip ?: "nije spojen na mrežu")
-                if (manual.isNotBlank()) append("   ·   ručna adresa boxa: ").append(manual)
-            },
-            14.sp, color = C.Text3,
-        )
     }
 }
 
@@ -503,7 +538,7 @@ private fun IdleScreen(st: RemoteState, ui: BoxLink.Ui, landscape: Boolean, onSe
         }
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar(ui, onSettings, showClock = false)
+        TopBar(ui, showClock = false)
         Column(
             Modifier.fillMaxWidth().weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -518,6 +553,7 @@ private fun IdleScreen(st: RemoteState, ui: BoxLink.Ui, landscape: Boolean, onSe
                 T(if (st.loading) "Pokrećem…" else "Ništa ne svira", 20.sp, FontWeight.SemiBold, C.Text3)
             }
         }
+        BottomBar(onSettings)
     }
 }
 
@@ -534,55 +570,46 @@ private fun NowPlaying(
     Box(Modifier.fillMaxSize()) {
         Backdrop(st.thumbnail)
         Column(Modifier.fillMaxSize()) {
-            TopBar(ui, onSettings)
+            TopBar(ui)
             if (landscape) {
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(start = 40.dp, end = 40.dp, bottom = 34.dp)) {
-                    val side = min(maxHeight * 0.92f, maxWidth * 0.42f)
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(start = 40.dp, end = 40.dp, bottom = 6.dp)) {
+                    val side = min(maxHeight * 0.95f, maxWidth * 0.42f)
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         Cover(st.thumbnail, Modifier.size(side))
                         Spacer(Modifier.width(40.dp))
-                        Column(Modifier.weight(1f)) { SongInfo(st, pos, false, hasLyrics, onLyrics) }
+                        Column(Modifier.weight(1f)) { SongInfo(st, pos, false) }
                     }
                 }
             } else {
                 Column(
-                    Modifier.fillMaxWidth().weight(1f).padding(start = 36.dp, end = 36.dp, bottom = 30.dp),
+                    Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(start = 36.dp, end = 36.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(Modifier.height(10.dp))
-                    Cover(st.thumbnail, Modifier.fillMaxWidth(0.78f).aspectRatio(1f))
-                    Spacer(Modifier.height(30.dp))
-                    Column(Modifier.fillMaxWidth()) { SongInfo(st, pos, true, hasLyrics, onLyrics) }
+                    Cover(st.thumbnail, Modifier.fillMaxWidth(0.72f).aspectRatio(1f))
+                    Spacer(Modifier.height(28.dp))
+                    Column(Modifier.fillMaxWidth()) { SongInfo(st, pos, true) }
                 }
+            }
+            // tekst je pronađen: dodir ga otvori na tabletu (box i pjesma se ne diraju)
+            BottomBar(onSettings) {
+                if (hasLyrics) Pill("Tekst pjesme", Icons.Rounded.Lyrics, primary = true, onClick = onLyrics)
             }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.SongInfo(st: RemoteState, pos: () -> Long, portrait: Boolean, hasLyrics: Boolean, onLyrics: () -> Unit) {
+private fun ColumnScope.SongInfo(st: RemoteState, pos: () -> Long, portrait: Boolean) {
     Label(if (st.loading) "UČITAVAM…" else if (st.playing) "SADA SVIRA" else "PAUZIRANO")
     Spacer(Modifier.height(10.dp))
-    T(st.title ?: "", 38.sp, FontWeight.ExtraBold, maxLines = if (portrait) 2 else 3, lineHeight = 45.sp)
+    T(st.title ?: "", 38.sp, FontWeight.ExtraBold, maxLines = 2, lineHeight = 45.sp)
     Spacer(Modifier.height(6.dp))
     T(st.artist ?: "", 24.sp, FontWeight.SemiBold, C.Text2, maxLines = 2)
     if (!st.album.isNullOrBlank()) T(st.album, 16.sp, color = C.Text3, maxLines = 1)
     Spacer(Modifier.height(24.dp))
     Progress(pos, st.duration, st.playing, Modifier.fillMaxWidth())
-    if (hasLyrics) {
-        // tekst je pronađen: dodir ga otvori na tabletu (box i pjesma se ne diraju)
-        Spacer(Modifier.height(18.dp))
-        Row(
-            Modifier.clip(RoundedCornerShape(50)).background(C.Grad).clickable(onClick = onLyrics)
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Rounded.Lyrics, null, tint = Color.White, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            T("Tekst pjesme", 16.sp, FontWeight.Bold, Color.White)
-        }
-    }
-    Spacer(Modifier.height(26.dp))
+    Spacer(Modifier.height(22.dp))
     NextList(st.next, if (portrait) 4 else 3)
 }
 
@@ -591,7 +618,7 @@ private fun RadioScreen(st: RemoteState, ui: BoxLink.Ui, landscape: Boolean, onS
     Box(Modifier.fillMaxSize()) {
         Backdrop(null)
         Column(Modifier.fillMaxSize()) {
-            TopBar(ui, onSettings)
+            TopBar(ui)
             val info = @Composable { center: Boolean ->
                 Row(
                     Modifier.clip(RoundedCornerShape(50)).background(Color(0x33F0506E)).padding(horizontal = 14.dp, vertical = 6.dp),
@@ -615,7 +642,7 @@ private fun RadioScreen(st: RemoteState, ui: BoxLink.Ui, landscape: Boolean, onS
             }
             if (landscape) {
                 Row(
-                    Modifier.fillMaxWidth().weight(1f).padding(start = 48.dp, end = 48.dp, bottom = 40.dp),
+                    Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(start = 48.dp, end = 48.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Cover(st.stationLogo, Modifier.size(300.dp), Icons.Rounded.Radio, fit = true)
@@ -624,7 +651,7 @@ private fun RadioScreen(st: RemoteState, ui: BoxLink.Ui, landscape: Boolean, onS
                 }
             } else {
                 Column(
-                    Modifier.fillMaxWidth().weight(1f).padding(36.dp),
+                    Modifier.fillMaxWidth().weight(1f).clipToBounds().padding(horizontal = 36.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -633,6 +660,7 @@ private fun RadioScreen(st: RemoteState, ui: BoxLink.Ui, landscape: Boolean, onS
                     info(true)
                 }
             }
+            BottomBar(onSettings)
         }
     }
 }
@@ -662,7 +690,7 @@ private fun LyricsScreen(
     if (view == VIDEO && !canVideo) view = LYRICS
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        LyricsHeader(st, view, hasLyrics, canVideo, landscape, onClose) { localView = it }
+        LyricsHeader(st)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
                 view == VIDEO -> MutedVideo(video, uiNow)
@@ -678,30 +706,34 @@ private fun LyricsScreen(
                 else -> NoLyrics(st)
             }
         }
-        Column(Modifier.fillMaxWidth().background(Color(0xFF0B0A17)).padding(horizontal = 24.dp, vertical = 10.dp)) {
+        // dolje: napredak pjesme, pa gumbi (Tekst / Video, Zatvori)
+        Column(Modifier.fillMaxWidth().background(Color(0xFF0B0A17)).padding(start = 24.dp, end = 22.dp, top = 10.dp, bottom = 8.dp)) {
             Progress(pos, st.duration, st.playing, Modifier.fillMaxWidth(), compact = true)
-            st.next.firstOrNull()?.let { n ->
-                Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val n = st.next.firstOrNull()
                 T(
-                    "Sljedeće: ${n.title}" + if (n.artist.isNotBlank()) " — ${n.artist}" else "",
-                    14.sp, color = C.Text3, maxLines = 1,
+                    if (n == null) "" else "Sljedeće: ${n.title}" + if (n.artist.isNotBlank()) " — ${n.artist}" else "",
+                    14.sp, color = C.Text3, maxLines = if (landscape) 1 else 2, modifier = Modifier.weight(1f),
                 )
+                Spacer(Modifier.width(12.dp))
+                Row(Modifier.clip(RoundedCornerShape(50)).background(C.Soft).padding(3.dp)) {
+                    Seg("Tekst", Icons.Rounded.FormatAlignCenter, view == LYRICS, hasLyrics) { localView = LYRICS }
+                    Seg("Video", Icons.Rounded.Movie, view == VIDEO, canVideo) { localView = VIDEO }
+                }
+                Spacer(Modifier.width(10.dp))
+                Pill("Zatvori", Icons.Rounded.Close, onClick = onClose)
             }
         }
     }
 }
 
 @Composable
-private fun LyricsHeader(
-    st: RemoteState,
-    view: String,
-    hasLyrics: Boolean,
-    canVideo: Boolean,
-    landscape: Boolean,
-    onClose: () -> Unit,
-    onView: (String) -> Unit,
-) {
-    val badge = @Composable {
+private fun LyricsHeader(st: RemoteState) {
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xFF0B0A17)).padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
             Modifier.clip(RoundedCornerShape(50)).background(C.Grad).padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -710,51 +742,10 @@ private fun LyricsHeader(
             Spacer(Modifier.width(6.dp))
             T("TEKST", 15.sp, FontWeight.ExtraBold, Color.White, spacing = 1.5.sp)
         }
-    }
-    val title = @Composable { m: Modifier ->
-        Column(m) {
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
             T(st.title ?: "", 22.sp, FontWeight.ExtraBold, maxLines = 1)
             T(st.artist ?: "", 15.sp, FontWeight.SemiBold, C.Text2, maxLines = 1)
-        }
-    }
-    val close = @Composable {
-        Box(
-            Modifier.size(40.dp).clip(CircleShape).background(C.Soft).clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Close, "Zatvori tekst", tint = C.Text2, modifier = Modifier.size(22.dp))
-        }
-    }
-    val switch = @Composable {
-        Row(Modifier.clip(RoundedCornerShape(50)).background(C.Soft).padding(3.dp)) {
-            Seg("Tekst", Icons.Rounded.FormatAlignCenter, view == LYRICS, hasLyrics) { onView(LYRICS) }
-            Seg("Video", Icons.Rounded.Movie, view == VIDEO, canVideo) { onView(VIDEO) }
-        }
-    }
-    Column(Modifier.fillMaxWidth().background(Color(0xFF0B0A17)).padding(horizontal = 20.dp, vertical = 10.dp)) {
-        if (landscape) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                badge()
-                Spacer(Modifier.width(14.dp))
-                title(Modifier.weight(1f))
-                Spacer(Modifier.width(12.dp))
-                switch()
-                Spacer(Modifier.width(10.dp))
-                close()
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                badge()
-                Spacer(Modifier.width(14.dp))
-                title(Modifier.weight(1f))
-                Spacer(Modifier.width(10.dp))
-                close()
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                switch()
-            }
         }
     }
 }
@@ -766,10 +757,10 @@ private fun Seg(text: String, icon: ImageVector, active: Boolean, enabled: Boole
             .background(if (active) C.Grad else SolidColor(Color.Transparent))
             .clickable(enabled = enabled, onClick = onClick)
             .alpha(if (enabled) 1f else 0.35f)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = C.Text, modifier = Modifier.size(17.dp))
+        Icon(icon, null, tint = C.Text, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         T(text, 14.sp, FontWeight.Bold)
     }
@@ -945,61 +936,55 @@ private fun AppsScreen(home: TabletHome, landscape: Boolean, onClose: () -> Unit
         Modifier.fillMaxSize().background(C.Bg)
             // dodiri ne prolaze do ekrana ispod
             .clickable(remember { MutableInteractionSource() }, indication = null) {}
-            .padding(horizontal = 26.dp),
+            .padding(start = 26.dp, end = 22.dp),
     ) {
-        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             T("Aplikacije", 24.sp, FontWeight.ExtraBold)
-            Spacer(Modifier.weight(1f))
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).background(C.Soft)
-                    .clickable { home.openTabletSettings() }
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Settings, null, tint = C.Text, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                T("Postavke tableta", 15.sp, FontWeight.SemiBold)
-            }
-            Spacer(Modifier.width(10.dp))
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).background(C.Soft).clickable(onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Close, "Zatvori", tint = C.Text, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(16.dp))
+            T("dugi dodir: podaci o aplikaciji", 14.sp, color = C.Text3, maxLines = 1)
+        }
+        val list = apps
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when {
+                list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = C.Accent)
+                }
+                list.isEmpty() -> T("Nema drugih aplikacija.", 16.sp, color = C.Text2)
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(if (landscape) 7 else 4),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(list, key = { it.app.pkg }) { a ->
+                        Column(
+                            Modifier.clip(RoundedCornerShape(14.dp)).background(C.Panel)
+                                .combinedClickable(onClick = { home.open(a.app) }, onLongClick = { home.openAppInfo(a.app) })
+                                .padding(vertical = 14.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (a.icon != null) {
+                                Image(a.icon, null, Modifier.size(56.dp))
+                            } else {
+                                Icon(Icons.Rounded.Android, null, tint = C.Text2, modifier = Modifier.size(56.dp))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            T(a.app.label, 13.sp, FontWeight.Medium, maxLines = 2, align = TextAlign.Center)
+                        }
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(8.dp)) }
+                }
             }
         }
-        T("Dugi dodir: podaci o aplikaciji · tipka Home vraća u Jukebox Ekran", 14.sp, color = C.Text3)
-        Spacer(Modifier.height(12.dp))
-        val list = apps
-        when {
-            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = C.Accent)
-            }
-            list.isEmpty() -> T("Nema drugih aplikacija.", 16.sp, color = C.Text2)
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(if (landscape) 7 else 4),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(list, key = { it.app.pkg }) { a ->
-                    Column(
-                        Modifier.clip(RoundedCornerShape(14.dp)).background(C.Panel)
-                            .combinedClickable(onClick = { home.open(a.app) }, onLongClick = { home.openAppInfo(a.app) })
-                            .padding(vertical = 14.dp, horizontal = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (a.icon != null) {
-                            Image(a.icon, null, Modifier.size(56.dp))
-                        } else {
-                            Icon(Icons.Rounded.Android, null, tint = C.Text2, modifier = Modifier.size(56.dp))
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        T(a.app.label, 13.sp, FontWeight.Medium, maxLines = 2, align = TextAlign.Center)
-                    }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(16.dp)) }
-            }
+        // gumbi dolje, kao i na ostalim ekranima tableta
+        Row(
+            Modifier.fillMaxWidth().height(BOTTOM_BAR),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Pill("Postavke tableta", Icons.Rounded.Settings) { home.openTabletSettings() }
+            Spacer(Modifier.weight(1f))
+            Pill("Zatvori", Icons.Rounded.Close, onClick = onClose)
         }
     }
 }

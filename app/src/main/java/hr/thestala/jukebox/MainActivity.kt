@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
             state.confirmRequest = null
             state.textRequest = null
             state.keyboardVisible = false
-            state.lyricsOpen = false
+            if (!state.lyricsOnTablet) state.lyricsOpen = false
             if (state.stack.size > 1 || state.current != Screen.Home) state.goRoot(Screen.Home)
         }
         if (intent?.hasExtra("debug_player") == true) {

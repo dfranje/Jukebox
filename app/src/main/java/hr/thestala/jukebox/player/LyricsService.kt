@@ -32,10 +32,16 @@ class LyricsService(
     val loading: StateFlow<Boolean> = _loading
 
     private val _open = MutableStateFlow(false)
-    /** Ekran s tekstom je otvoren (na boxu; tablet ga prati). */
+    /** Tekst je otvoren (tablet ga prati; na boxu se prikazuje samo ako nije onlyOnTablet). */
     val open: StateFlow<Boolean> = _open
 
-    fun setOpen(v: Boolean) {
+    private val _onlyOnTablet = MutableStateFlow(false)
+    /** Tekst je otvoren dok je tablet bio spojen: prikazuje se samo na tabletu, ne na boxu. */
+    val onlyOnTablet: StateFlow<Boolean> = _onlyOnTablet
+
+    /** onTablet: gdje se tekst prikazuje odlučuje se pri otvaranju (spojen tablet -> samo na tabletu). */
+    fun setOpen(v: Boolean, onTablet: Boolean = false) {
+        _onlyOnTablet.value = v && onTablet
         _open.value = v
     }
 

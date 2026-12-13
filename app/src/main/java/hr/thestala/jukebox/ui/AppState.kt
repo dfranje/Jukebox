@@ -68,7 +68,7 @@ class AppState(val c: AppContainer) {
         if (confirmRequest != null) { confirmRequest = null; return true }
         if (textRequest != null) { textRequest = null; return true }
         if (trackDialog != null) { trackDialog = null; return true }
-        if (lyricsOpen) { lyricsOpen = false; return true }
+        if (lyricsOpen && !lyricsOnTablet) { lyricsOpen = false; return true }
         if (keyboardVisible) { keyboardVisible = false; return true }
         if (stack.size > 1) {
             stack.removeAt(stack.lastIndex)
@@ -103,13 +103,21 @@ class AppState(val c: AppContainer) {
     /** Povećava se pri svakom povratku u aplikaciju — ekrani ponovno čitaju stanje sustava. */
     var systemTick by mutableIntStateOf(0)
 
-    /** Ekran s tekstom pjesme preko cijelog sučelja (pjesma svira dalje, ništa se ne prekida). */
+    /**
+     * Tekst pjesme (pjesma svira dalje, ništa se ne prekida). Ako je pri otvaranju spojen
+     * tablet (Jukebox Ekran), tekst se prikazuje samo na tabletu, inače preko cijelog sučelja boxa.
+     */
     var lyricsOpen: Boolean
         get() = c.lyricsSvc.open.value
         set(v) {
-            if (v) keyboardVisible = false
-            c.lyricsSvc.setOpen(v)
+            val onTablet = v && c.display.clientCount.value > 0
+            if (v && !onTablet) keyboardVisible = false
+            c.lyricsSvc.setOpen(v, onTablet)
         }
+
+    /** Tekst je otvoren samo na tabletu (na boxu se ne prikazuje). */
+    val lyricsOnTablet: Boolean
+        get() = c.lyricsSvc.open.value && c.lyricsSvc.onlyOnTablet.value
 
     /** Dijagnostika: YouTube player vidljiv u kutu ekrana (inače je skriven iza sučelja). */
     var showPlayer by mutableStateOf(false)
