@@ -1,0 +1,31 @@
+name: Provjera certifikata GitHuba
+
+# Koji lanac certifikata šalju poslužitelji s kojih se preuzimaju nadogradnje.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "claude/**" ]
+    paths:
+      - ".github/scripts/tls-probe.sh"
+      - ".github/workflows/tls-probe.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lanci certifikata
+        run: |
+          mkdir -p out
+          bash .github/scripts/tls-probe.sh > out/tls-probe.txt 2>&1 || true
+          cat out/tls-probe.txt
+      - name: Objavi rezultat (release "tls-probe")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete tls-probe --yes --cleanup-tag || true
+          gh release create tls-probe out/tls-probe.txt --target "${GITHUB_SHA}" --prerelease --title "Provjera certifikata GitHuba" --notes "Automatska dijagnostika."
