@@ -121,6 +121,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         container.player.foreground = true
+        // prvi put nakon paljenja boxa: glazba kreće sama (sučelje i YouTube player su sad na ekranu)
+        container.startup.onUiReady()
     }
 
     override fun onResume() {

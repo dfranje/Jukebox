@@ -285,6 +285,16 @@ fun SettingsScreen(state: AppState) {
             }
         }
         item {
+            SettingCard(
+                "Nakon uključivanja",
+                "Kad se box upali, glazba krene sama: nastavlja se ono što je zadnje sviralo (pjesme ili radio), " +
+                    "a prvi put top hitovi. Ako je odabrano pojačalo, glazba krene tek kad se ono spoji.",
+            ) {
+                Chip("Glazba kreće sama", settings.playOnBoot) { store.updateSettings { it.copy(playOnBoot = true) } }
+                Chip("Isključeno", !settings.playOnBoot) { store.updateSettings { it.copy(playOnBoot = false) } }
+            }
+        }
+        item {
             SettingCard("Top hitovi — ljestvica", "Prikazuje se na početnom ekranu i u Top hitovima. YouTube nema ljestvicu za Hrvatsku, pa \"Regija\" koristi ljestvicu Srbije.") {
                 for ((code, label) in hr.thestala.jukebox.data.ExYu.CHART_CHOICES) {
                     Chip(label, hr.thestala.jukebox.data.ExYu.isChartSelected(settings.chartCountry, code)) { store.updateSettings { it.copy(chartCountry = code) } }

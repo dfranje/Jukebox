@@ -112,6 +112,22 @@ zupčanikom gore desno):
 - **Postavke boxa**, **Wi-Fi** i **Bluetooth** (postavke samog Androida).
 - Originalni početni zaslon boxa (npr. *Android TV Home*), ako ga box ima.
 
+## Nakon uključivanja
+
+Kad se box upali, glazba krene sama (jednom po paljenju, ne nakon svake
+nadogradnje aplikacije):
+
+- nastavlja se ono što je zadnje sviralo: radio stanica ili red čekanja, koji
+  počinje pjesmom koja je svirala kad je box ugašen;
+- ako reda nema, nedavno slušane pjesme izmiješano, a prvi put top hitovi;
+- ako je odabrano Bluetooth pojačalo (uz **Pauziraj dok se ne spoji**), glazba
+  krene tek kad se pojačalo spoji, da ne krene kroz box;
+- ako netko u međuvremenu sam pusti glazbu, ne dira se ništa.
+
+Isključuje se u **Postavke → Nakon uključivanja**. Top lista i ostali podaci
+na ekranima sami se ponovno učitaju čim box dobije internet (odmah nakon
+paljenja Wi-Fi obično još nije spojen), bez **Pokušaj ponovno**.
+
 ## Bluetooth pojačalo
 
 **Postavke → Bluetooth pojačalo → Odaberi pojačalo** (ili ikona Bluetootha

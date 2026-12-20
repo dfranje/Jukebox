@@ -22,6 +22,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /**
+ * Prazan rezultat (npr. top lista bez pjesama): ne pamti se, a ekran ga pokuša učitati
+ * ponovno (često je to samo ispad mreže, npr. odmah nakon paljenja boxa).
+ */
+fun isEmptyResult(v: Any?): Boolean = when (v) {
+    is Collection<*> -> v.isEmpty()
+    is Map<*, *> -> v.isEmpty()
+    is SearchResults -> v.isEmpty
+    is BrowsePage -> v.sections.isEmpty()
+    is Pair<*, *> -> (v.second as? Collection<*>)?.isEmpty() == true
+    else -> false
+}
+
+/**
  * Sloj između ekrana i mreže: isto kao stari api/cache.php — odgovori se pamte
  * neko vrijeme, pa povratak na ekran ili ponovni klik na istog izvođača ne čeka mrežu.
  * Prazni rezultati i greške se NE pamte (da kratki ispad mreže ne ostane zapamćen).
@@ -40,11 +53,7 @@ class Repo(val yt: YtMusic, val radio: RadioBrowser, val store: Store) {
             }
         }
         val v = block()
-        val empty = (v is Collection<*> && v.isEmpty()) ||
-            (v is SearchResults && v.isEmpty) ||
-            (v is BrowsePage && v.sections.isEmpty()) ||
-            (v is Pair<*, *> && (v.second as? Collection<*>)?.isEmpty() == true)
-        if (!empty) cache[key] = Entry(now, v)
+        if (!isEmptyResult(v)) cache[key] = Entry(now, v)
         return v
     }
 

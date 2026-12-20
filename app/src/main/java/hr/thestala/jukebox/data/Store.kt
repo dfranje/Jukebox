@@ -53,12 +53,18 @@ data class AppSettings(
     val tabletDisplay: Boolean = true,
     /** nove verzije s GitHuba se same preuzimaju i instaliraju (kad glazba ne svira) */
     val autoUpdate: Boolean = true,
+    /** nakon uključivanja boxa glazba kreće sama (vidi player/StartupPlay.kt) */
+    val playOnBoot: Boolean = true,
+    /** paljenje boxa (brojač paljenja) za koje je glazba već sama krenula — ne mijenja se ručno */
+    val bootPlayed: Long = Long.MIN_VALUE,
 )
 
 @Serializable
 data class RadioData(
     val favorites: List<Station> = emptyList(),
     val recent: List<Station> = emptyList(),
+    /** kad je zadnji put svirao radio (ms), da se nakon paljenja zna što je zadnje sviralo */
+    val lastPlayedAt: Long = 0L,
     /** 14 kućica "brzog izbora"; null = prazno */
     val quick: List<Station?> = List(QUICK_SLOTS) { null },
 ) {
@@ -178,7 +184,7 @@ class Store(private val dir: File, private val scope: CoroutineScope) {
     }
 
     fun addRecentStation(s: Station) = radioP.flow.update { r ->
-        r.copy(recent = (listOf(s) + r.recent.filterNot { it.uuid == s.uuid }).take(40))
+        r.copy(recent = (listOf(s) + r.recent.filterNot { it.uuid == s.uuid }).take(40), lastPlayedAt = System.currentTimeMillis())
     }
 
     fun setQuickSlot(index: Int, s: Station?) = radioP.flow.update { r ->

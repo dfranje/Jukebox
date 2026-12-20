@@ -10,6 +10,7 @@ import hr.thestala.jukebox.core.model.SearchResults
 import hr.thestala.jukebox.core.model.Section
 import hr.thestala.jukebox.core.model.Track
 import hr.thestala.jukebox.core.model.TrackKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.text.Normalizer
@@ -130,8 +131,19 @@ class YtMusic(val api: InnerTube) {
      * pa vraća njezine pjesme. Ako za državu nema ljestvica, uzima globalne.
      */
     suspend fun topHits(country: String): Pair<String, List<Track>> {
+        // zadnja greška mreže: ako se ništa ne nađe, javi nju (ekran tada sam pokuša ponovno),
+        // a ne "nema top liste" — npr. odmah nakon paljenja boxa, dok internet još ne radi
+        var error: Exception? = null
+        suspend fun <T> attempt(block: suspend () -> T): T? = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e
+            null
+        }
         for (c in listOf(country, "ZZ").distinct()) {
-            val page = runCatching { charts(c) }.getOrNull() ?: continue
+            val page = attempt { charts(c) } ?: continue
             val playlists = page.sections.flatMap { it.items }.filterIsInstance<PlaylistItem>()
             val ranked = playlists.sortedBy { p ->
                 val t = p.title.lowercase()
@@ -144,7 +156,7 @@ class YtMusic(val api: InnerTube) {
                 }
             }
             for (p in ranked.take(3)) {
-                val tracks = runCatching { playlist(p.browseId).allTracks }.getOrDefault(emptyList())
+                val tracks = attempt { playlist(p.browseId).allTracks }.orEmpty()
                 if (tracks.isNotEmpty()) return p.title to tracks
             }
             // ljestvica može imati pjesme i izravno
@@ -153,6 +165,7 @@ class YtMusic(val api: InnerTube) {
         // zadnja linija obrane: pretraga
         val fallback = searchSongs("top hits ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)}")
             .ifEmpty { searchVideos("top hits") }
+        error?.let { if (fallback.isEmpty()) throw it }
         return "Top hitovi" to fallback
     }
 

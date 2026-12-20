@@ -13,9 +13,11 @@ import hr.thestala.jukebox.data.Repo
 import hr.thestala.jukebox.data.Store
 import hr.thestala.jukebox.player.LyricsService
 import hr.thestala.jukebox.player.PlaybackManager
+import hr.thestala.jukebox.player.StartupPlay
 import hr.thestala.jukebox.remote.DisplayServer
 import hr.thestala.jukebox.shared.Updater
 import hr.thestala.jukebox.system.BtAmp
+import hr.thestala.jukebox.system.NetWatch
 import hr.thestala.jukebox.system.Root
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,7 @@ class JukeboxApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        NetWatch.start(this)
         container = AppContainer(this)
     }
 
@@ -62,6 +65,8 @@ class AppContainer(app: Application) {
     val repo = Repo(yt, radioApi, store)
     val player = PlaybackManager(app, appScope, yt, radioApi, store)
     val bt = BtAmp(app, appScope, store, player).also { it.start() }
+    /** Nakon uključivanja boxa glazba kreće sama (jednom po paljenju). */
+    val startup = StartupPlay(app, appScope, player, bt, repo, store)
     val lyrics = LyricsRepo(http, yt)
     val lyricsSvc = LyricsService(appScope, player, lyrics, store)
     /** Tablet (Jukebox Ekran) na istoj mreži prikazuje što svira. */
