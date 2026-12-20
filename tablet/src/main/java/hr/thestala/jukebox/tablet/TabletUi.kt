@@ -1,5 +1,6 @@
 package hr.thestala.jukebox.tablet
 
+import android.widget.Toast
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.rounded.Edit
@@ -75,6 +76,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import hr.thestala.jukebox.shared.UpdateRelaunch
 import hr.thestala.jukebox.shared.Updater
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -824,7 +826,10 @@ private fun NoLyrics(st: RemoteState) {
 private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, home: TabletHome, onApps: () -> Unit, onClose: () -> Unit) {
     var text by remember { mutableStateOf(link.sessionHost ?: link.manualHost) }
     val up by updater.status.collectAsState()
-    val needsPermission = remember(up.phase) { updater.needsInstallPermission() }
+    val needsPermission = remember(up.phase, home.tick) { updater.needsInstallPermission() }
+    val ctx = LocalContext.current
+    // Android 10+: bez ovoga se aplikacija nakon nadogradnje ne može sama ponovno otvoriti
+    val needsRelaunch = remember(up.phase, home.tick) { UpdateRelaunch.needsPermission(ctx) }
     val isHome = remember(home.tick) { home.isHome() }
     AlertDialog(
         onDismissRequest = onClose,
@@ -898,6 +903,19 @@ private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, home
                     if (needsPermission) {
                         TextButton(onClick = { updater.openInstallPermission() }) { Text("Dopusti instaliranje") }
                     }
+                    if (needsRelaunch) {
+                        TextButton(onClick = {
+                            if (!UpdateRelaunch.openPermission(ctx)) {
+                                Toast.makeText(ctx, "Tablet nema tu postavku", Toast.LENGTH_LONG).show()
+                            }
+                        }) { Text("Dopusti ponovno otvaranje") }
+                    }
+                }
+                if (needsRelaunch) {
+                    T(
+                        "Da se Jukebox Ekran nakon nadogradnje sam ponovno otvori, dopusti mu \u201ePrikaz iznad drugih aplikacija\u201d.",
+                        13.sp, color = C.Text3, lineHeight = 18.sp,
+                    )
                 }
             }
         },

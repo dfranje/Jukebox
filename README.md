@@ -37,6 +37,24 @@ boxu ide sama). Prvi put Android može tražiti da se Jukeboxu dopusti
 instaliranje aplikacija (gumb **Dopusti instaliranje**). Android sam
 provjerava da je nova verzija potpisana istim ključem kao instalirana.
 
+Dok Android mijenja aplikaciju, ugasi je i za to vrijeme otvori stari
+launcher. Zato se Jukebox (i Jukebox Ekran) nakon nadogradnje **sam ponovno
+otvori**: kao početni zaslon ako je to postavljen, a inače samo nakon
+nadogradnje koju je pokrenuo sam (ne nakon ručne instalacije). Android 9 i
+stariji to dopuštaju bez ičega. **Android 10 i noviji** aplikaciji u pozadini
+ne daju otvoriti ekran dok joj se ne dopusti **Prikaz iznad drugih
+aplikacija**. Postavke → Nadogradnja tada pokaže gumb **Dopusti ponovno
+otvaranje** (na rootanom boxu dopusti sam, inače otvori Androidove postavke).
+Na rootanom boxu s Androidom 10 ili 11 Jukebox se ponovno otvori i bez toga.
+Ako box tu postavku nema (neki Android TV boxovi), dopusti preko adb-a:
+
+```bash
+adb shell appops set hr.thestala.jukebox SYSTEM_ALERT_WINDOW allow
+```
+
+Bez tog dopuštenja Jukebox nakon nadogradnje ostane na starom launcheru, a
+vrati se na tipku Home (ako je postavljen kao početni zaslon).
+
 Stariji Androidi (do 7.0) nemaju sve korijenske certifikate kojima GitHub
 danas potpisuje veze (npr. Let's Encrypt ISRG Root X1 za datoteke izdanja) i
 javljali bi „Trust anchor for certification path not found”. Zato aplikacije

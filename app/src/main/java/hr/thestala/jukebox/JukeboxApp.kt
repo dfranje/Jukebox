@@ -89,6 +89,8 @@ class AppContainer(app: Application) {
         rootInstall = { f ->
             val r = Root.run(
                 """
+                # da se Jukebox nakon nadogradnje smije sam ponovno otvoriti (Android 10+)
+                appops set ${Root.quote(app.packageName)} SYSTEM_ALERT_WINDOW allow 2>/dev/null
                 t=/data/local/tmp/jukebox-update.apk
                 cp '${f.absolutePath}' "${'$'}t" && chmod 644 "${'$'}t" && pm install -r "${'$'}t"
                 r=${'$'}?

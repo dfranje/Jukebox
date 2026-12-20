@@ -119,6 +119,7 @@ class Updater(
                 // instalacija je zapela (npr. prozor "Instaliraj" se nije pojavio): vrati se na "preuzeto"
                 if (_status.value.phase == Phase.INSTALLING && installStartedAt > 0 && now - installStartedAt > INSTALL_TIMEOUT_MS) {
                     installStartedAt = 0L
+                    UpdateRelaunch.clear(ctx)
                     skipAutoVersion = installingVersion
                     _status.update { it.copy(phase = Phase.READY, error = "Instalacija nije dovršena") }
                 }
@@ -301,6 +302,8 @@ class Updater(
         installingVersion = info.versionCode
         onMessage("Instaliram verziju ${info.versionName} — aplikacija će se sama ponovno pokrenuti")
         delay(2500) // da se poruka stigne vidjeti
+        // nakon nadogradnje se aplikacija sama ponovno otvori (UpdateRelaunch)
+        UpdateRelaunch.mark(ctx)
         // Android 12+ tiho nadograđuje aplikaciju koja nadograđuje samu sebe; prije toga tiho samo root
         if (Build.VERSION.SDK_INT < 31 && rootInstall != null) {
             val ok = try {
@@ -319,6 +322,7 @@ class Updater(
             throw e
         } catch (e: Exception) {
             skipAutoVersion = info.versionCode
+            UpdateRelaunch.clear(ctx)
             fail("Instalacija nije uspjela (${e.message ?: e.javaClass.simpleName})")
         }
     }
@@ -360,6 +364,7 @@ class Updater(
                     val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                     if (confirm == null || runCatching { ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
                         skipAutoVersion = installingVersion
+                        UpdateRelaunch.clear(ctx)
                         fail("Android nije otvorio prozor za instalaciju")
                     }
                 }
@@ -370,10 +375,12 @@ class Updater(
                 PackageInstaller.STATUS_FAILURE_ABORTED -> {
                     // korisnik je otkazao: ne nudi istu verziju sama ponovno (ručno se može)
                     skipAutoVersion = installingVersion
+                    UpdateRelaunch.clear(ctx)
                     _status.update { it.copy(phase = Phase.READY, error = "Instalacija je otkazana") }
                 }
                 else -> {
                     skipAutoVersion = installingVersion
+                    UpdateRelaunch.clear(ctx)
                     fail(failureText(st, msg))
                 }
             }
@@ -422,19 +429,5 @@ class Updater(
         private const val RETRY_MS = 20 * 60_000L
         private const val TICK_MS = 30_000L
         private const val INSTALL_TIMEOUT_MS = 10 * 60_000L
-    }
-}
-
-/**
- * Nakon nadogradnje Android ugasi aplikaciju; ovo je ponovno otvori
- * (kao početni zaslon to Android ionako napravi sam).
- */
-class UpdatedReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        val launch = c.packageManager.getLaunchIntentForPackage(c.packageName)
-            ?: c.packageManager.getLeanbackLaunchIntentForPackage(c.packageName)
-            ?: return
-        runCatching { c.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 }

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import android.provider.Settings as AndroidSettings
 import hr.thestala.jukebox.BuildConfig
 import hr.thestala.jukebox.remote.DisplayServer
+import hr.thestala.jukebox.shared.UpdateRelaunch
 import hr.thestala.jukebox.shared.Updater
 import hr.thestala.jukebox.system.BtAmp
 import hr.thestala.jukebox.system.Root
@@ -103,6 +104,8 @@ fun SettingsScreen(state: AppState) {
             val u = state.c.updater
             val up by u.status.collectAsState()
             val needsPermission = remember(state.systemTick, up.phase) { u.needsInstallPermission() }
+            // Android 10+: bez ovoga se Jukebox nakon nadogradnje ne može sam ponovno otvoriti
+            val needsRelaunch = remember(state.systemTick, up.phase) { UpdateRelaunch.needsPermission(ctx) }
             val checked = remember(up.checkedAt) {
                 if (up.checkedAt > 0) java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(up.checkedAt)) else null
             }
@@ -119,13 +122,32 @@ fun SettingsScreen(state: AppState) {
                     if (settings.autoUpdate) "Nove verzije se same preuzimaju s GitHuba i instaliraju kad glazba ne svira."
                     else "Automatske nadogradnje su isključene."
             }
-            SettingCard("Nadogradnja", "Instalirana verzija ${u.currentName}. $text") {
+            val relaunchHint = if (needsRelaunch) {
+                " Da se Jukebox nakon nadogradnje sam ponovno otvori, dopusti mu \u201ePrikaz iznad drugih aplikacija\u201d."
+            } else ""
+            SettingCard("Nadogradnja", "Instalirana verzija ${u.currentName}. $text$relaunchHint") {
                 if (up.phase == Updater.Phase.READY) {
                     PillButton("Instaliraj sada", Icons.Rounded.SystemUpdate, primary = true) { u.installNow() }
                 }
                 PillButton("Provjeri sada", Icons.Rounded.Refresh) { u.checkNow() }
                 if (needsPermission) {
                     PillButton("Dopusti instaliranje", Icons.Rounded.Security) { u.openInstallPermission() }
+                }
+                if (needsRelaunch) {
+                    PillButton("Dopusti ponovno otvaranje", Icons.Rounded.Security) {
+                        state.c.appScope.launch {
+                            // na rootanom boxu bez pitanja, inače Androidove postavke
+                            val pkg = ctx.packageName
+                            if (hasRoot && Root.run("appops set ${Root.quote(pkg)} SYSTEM_ALERT_WINDOW allow", 20_000).ok &&
+                                !UpdateRelaunch.needsPermission(ctx)
+                            ) {
+                                state.toast("Dopušteno: Jukebox će se nakon nadogradnje sam ponovno otvoriti")
+                                state.systemTick++
+                            } else if (!UpdateRelaunch.openPermission(ctx)) {
+                                state.toast("Box nema tu postavku \u2014 upute su u README-u (adb)")
+                            }
+                        }
+                    }
                 }
                 Chip("Automatski", settings.autoUpdate) { store.updateSettings { it.copy(autoUpdate = true) } }
                 Chip("Ručno", !settings.autoUpdate) { store.updateSettings { it.copy(autoUpdate = false) } }
