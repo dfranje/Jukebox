@@ -78,6 +78,19 @@ class TabletVideo(context: Context) {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
         }
         addJavascriptInterface(Bridge(), "Android")
+        // Bez ovoga Compose WebView doda kao "wrap_content", pa stranica misli da je visoka 0
+        // (100% visine = 0): spot bi bio nevidljiv ili samo u gornjoj polovici.
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) sendSize()
+        }
+    }
+
+    /** stvarna veličina WebViewa stranici playera (prema njoj složi spot) */
+    private fun sendSize() {
+        if (webView.width > 0 && webView.height > 0) {
+            webView.evaluateJavascript("tpSize(${webView.width},${webView.height})", null)
+        }
     }
 
     init {
@@ -96,6 +109,7 @@ class TabletVideo(context: Context) {
     /** Ukloni WebView iz prethodnog roditelja (prije nego ga Compose ponovno ugradi). */
     fun detach(): WebView {
         (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         return webView
     }
 
@@ -287,7 +301,8 @@ class TabletVideo(context: Context) {
                         ready = true
                         loadedVid = null
                         status = "player je spreman"
-                        // stranica se mogla ponovno učitati: vrati način prikaza
+                        // stranica se mogla ponovno učitati: vrati veličinu i način prikaza
+                        sendSize()
                         webView.evaluateJavascript("tpCover($cover)", null)
                     }
                     "tick" -> {

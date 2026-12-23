@@ -73,23 +73,29 @@
   // ---------------- pozadina: spot preko cijelog ekrana ----------------
   // Player je manji (oko 1280x720 stvarnih piksela, pa YouTube šalje najviše 720p, što i stari
   // tablet lako dekodira) i CSS-om povećan da prekrije cijeli ekran; rubovi spota se odrežu.
-  var cover = false;
+  // Veličinu WebViewa (u stvarnim pikselima) javlja Kotlin (tpSize): stranica je sama ne zna
+  // uvijek pouzdano (WebView kojem visina nije zadana misli da je visok 0).
+  var cover = false, hostW = 0, hostH = 0;
   function layout() {
     var w = document.getElementById('wrap');
+    var dpr = window.devicePixelRatio || 1;
+    var W = hostW ? hostW / dpr : (window.innerWidth || document.documentElement.clientWidth);
+    var H = hostH ? hostH / dpr : (window.innerHeight || document.documentElement.clientHeight);
     if (!cover) {
-      w.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%';
+      w.style.cssText = 'position:absolute;left:0;top:0;' +
+        (W && H ? 'width:' + W + 'px;height:' + H + 'px' : 'width:100%;height:100%');
       return;
     }
-    var W = window.innerWidth || document.documentElement.clientWidth;
-    var H = window.innerHeight || document.documentElement.clientHeight;
-    var dpr = window.devicePixelRatio || 1;
+    if (!W || !H) return;
     var bw = Math.max(426, Math.round(1280 / dpr)), bh = Math.round(bw * 9 / 16);
     var k = Math.max(W / bw, H / bh);
-    var t = 'translate(-50%,-50%) scale(' + k + ')';
-    w.style.cssText = 'position:absolute;left:50%;top:50%;width:' + bw + 'px;height:' + bh + 'px;' +
-      '-webkit-transform:' + t + ';transform:' + t + ';-webkit-transform-origin:50% 50%;transform-origin:50% 50%';
+    var x = (W - bw * k) / 2, y = (H - bh * k) / 2;
+    var t = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + k.toFixed(4) + ')';
+    w.style.cssText = 'position:absolute;left:0;top:0;width:' + bw + 'px;height:' + bh + 'px;' +
+      '-webkit-transform:' + t + ';transform:' + t + ';-webkit-transform-origin:0 0;transform-origin:0 0';
   }
   function tpCover(on) { cover = !!on; layout(); }
+  function tpSize(pw, ph) { hostW = pw; hostH = ph; layout(); }
   window.addEventListener('resize', layout);
 
   (function () {
