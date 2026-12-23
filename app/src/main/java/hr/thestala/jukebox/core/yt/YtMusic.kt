@@ -262,8 +262,14 @@ class YtMusic(val api: InnerTube) {
         if (track.kind == TrackKind.VIDEO) return track
         val (title, artistFromTitle) = splitArtistTitle(track.title)
         val artist = track.artists.firstOrNull()?.name ?: artistFromTitle ?: ""
+        // koncert, kompilacija ili "mix" su puno dulji od pjesme
+        val song = track.durationSec
+        fun plausible(v: Track): Boolean {
+            val d = v.durationSec ?: return true
+            return song == null || d in (song * 0.6 - 10).toInt()..(song * 1.8 + 60).toInt()
+        }
         val found = searchVideos("$title $artist".trim())
-            .filter { it.kind == TrackKind.VIDEO && matches(track, it) && !STILL_VIDEO.containsMatchIn(it.title) }
+            .filter { it.kind == TrackKind.VIDEO && matches(track, it) && !STILL_VIDEO.containsMatchIn(it.title) && plausible(it) }
         found.firstOrNull { OFFICIAL_VIDEO.containsMatchIn(it.title) }?.let { return it }
 
         val entries = runCatching { YtParser.parseNext(api.next(track.videoId)) }.getOrDefault(emptyList())
@@ -274,8 +280,8 @@ class YtMusic(val api: InnerTube) {
             when {
                 // nepoznata vrsta, a zapravo je video
                 p.videoId == track.videoId && p.kind == TrackKind.VIDEO -> return p
-                c != null && c.kind == TrackKind.VIDEO && c.videoId != track.videoId -> return c
-                p.kind == TrackKind.VIDEO && p.videoId != track.videoId -> return p
+                c != null && c.kind == TrackKind.VIDEO && c.videoId != track.videoId && plausible(c) -> return c
+                p.kind == TrackKind.VIDEO && p.videoId != track.videoId && plausible(p) -> return p
             }
         }
         return found.firstOrNull { !LYRIC_VIDEO.containsMatchIn(it.title) } ?: found.firstOrNull()
@@ -390,7 +396,10 @@ class YtMusic(val api: InnerTube) {
                 .map { it.removeSuffix(" topic").removeSuffix(" vevo").replace(" ", "") }
                 .filter { it.isNotEmpty() }
             if (oArtists.isEmpty()) return true
-            val cArtists = cand.artists.map { norm(it.name).replace(" ", "") }
+            // video često objavi kanal izdavača (npr. "Hit Records"): izvođač je onda u naslovu "IZVOĐAČ - PJESMA"
+            val cArtists = (cand.artists.map { it.name } + listOfNotNull(splitArtistTitle(cand.title).second))
+                .map { norm(it).replace(" ", "") }
+                .filter { it.isNotEmpty() }
             return cArtists.any { c -> oArtists.any { o -> c == o || c.contains(o) || o.contains(c) } }
         }
     }

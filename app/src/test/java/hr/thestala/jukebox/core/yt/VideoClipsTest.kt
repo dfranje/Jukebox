@@ -92,8 +92,11 @@ class VideoClipsTest {
         for (q in listOf("Jelena Rozga Bižuterija", "Severina Italiana", "Hladno pivo Ezoterija")) {
             val song = yt.searchSongs(q).firstOrNull { it.kind == TrackKind.SONG }
             assertNotNull("pjesma za \"$q\"", song)
-            val video = yt.musicVideo(song!!)
-            println("isječci: \"${song.title}\" (${song.videoId}) -> spot ${video?.videoId} \"${video?.title}\"")
+            for (v in yt.searchVideos("${song!!.title} ${song.artistText}").take(5)) {
+                println("isječci:   kandidat ${v.videoId} \"${v.title}\" (${v.artistText}, ${v.durationSec} s, ${v.kind}) podudara se: ${YtMusic.matches(song, v)}")
+            }
+            val video = yt.musicVideo(song)
+            println("isječci: \"${song.title}\" (${song.videoId}, ${song.durationSec} s) -> spot ${video?.videoId} \"${video?.title}\"")
             assertNotNull("spot za ${song.title}", video)
             assertFalse(video!!.isSong)
             val heat = try {
