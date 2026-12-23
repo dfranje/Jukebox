@@ -154,6 +154,63 @@ class InnerTube(
         },
     )
 
+    // ------------------------------------------------------------ youtube.com (klijent WEB)
+
+    private val webVersion: String by lazy {
+        val f = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        "2." + f.format(Date(System.currentTimeMillis() - 3L * 24 * 3600 * 1000)) + ".00.00"
+    }
+    private val webHosts = listOf(
+        "https://www.youtube.com/youtubei/v1/",
+        "https://youtubei.googleapis.com/youtubei/v1/",
+    )
+    @Volatile private var webHostIndex = 0
+
+    /**
+     * "next" kako ga zove youtube.com (klijent WEB). Samo tu je graf "Most replayed"
+     * (frameworkUpdates → macroMarkersListEntity); YouTube Music ga ne šalje.
+     */
+    suspend fun nextWeb(videoId: String): JsonElement = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("context", buildJsonObject {
+                put("client", buildJsonObject {
+                    put("clientName", "WEB")
+                    put("clientVersion", webVersion)
+                    put("hl", hl)
+                    put("gl", gl)
+                })
+            })
+            put("videoId", videoId)
+        }.toString()
+        var lastError: Exception? = null
+        for (attempt in webHosts.indices) {
+            val host = webHosts[(webHostIndex + attempt) % webHosts.size]
+            try {
+                val req = Request.Builder()
+                    .url(host + "next?prettyPrint=false")
+                    .post(payload.toRequestBody("application/json".toMediaType()))
+                    .header("Origin", "https://www.youtube.com")
+                    .header("Referer", "https://www.youtube.com/")
+                    .header("X-YouTube-Client-Name", "1")
+                    .header("X-YouTube-Client-Version", webVersion)
+                    .header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    )
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) throw IOException("YouTube next HTTP ${resp.code}")
+                    webHostIndex = (webHostIndex + attempt) % webHosts.size
+                    return@withContext json.parseToJsonElement(text)
+                }
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("YouTube next nedostupan")
+    }
+
     companion object {
         // filtri pretrage (iz ytmusicapi)
         const val P_SONGS = "EgWKAQIIAWoMEA4QChADEAQQCRAF"

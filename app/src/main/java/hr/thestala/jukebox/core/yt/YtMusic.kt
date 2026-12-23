@@ -252,6 +252,32 @@ class YtMusic(val api: InnerTube) {
             .distinctBy { it.videoId }
     }
 
+    /**
+     * Spot iste snimke (za isječke na tabletu). Box obično svira "Pjesmu" (samo zvuk i
+     * naslovnica), a YouTube Music zna njezin spot ("counterpart"); ako ga ne zna, traži se video.
+     */
+    suspend fun musicVideo(track: Track): Track? {
+        if (track.kind == TrackKind.VIDEO) return track
+        val entries = runCatching { YtParser.parseNext(api.next(track.videoId)) }.getOrDefault(emptyList())
+        val mine = entries.firstOrNull { it.primary.videoId == track.videoId || it.counterpart?.videoId == track.videoId }
+        if (mine != null) {
+            val p = mine.primary
+            val c = mine.counterpart
+            when {
+                // nepoznata vrsta, a zapravo je video
+                p.videoId == track.videoId && p.kind == TrackKind.VIDEO -> return p
+                c != null && c.kind == TrackKind.VIDEO && c.videoId != track.videoId -> return c
+                p.kind == TrackKind.VIDEO && p.videoId != track.videoId -> return p
+            }
+        }
+        val (title, artistFromTitle) = splitArtistTitle(track.title)
+        val artist = track.artists.firstOrNull()?.name ?: artistFromTitle ?: ""
+        val found = searchVideos("$title $artist".trim()).filter { it.kind == TrackKind.VIDEO && matches(track, it) }
+        // "(Official Audio)" i sl. su samo slika: spot (ili barem lyric video) ima prednost
+        return found.firstOrNull { !STILL_VIDEO.containsMatchIn(it.title) && !LYRIC_VIDEO.containsMatchIn(it.title) }
+            ?: found.firstOrNull { !STILL_VIDEO.containsMatchIn(it.title) }
+    }
+
     /** Jedna stranica radija: pjesme (već s verzijom "Pjesma" gdje postoji) i token za sljedeću stranicu. */
     class RadioPage(val tracks: List<Track>, val continuation: String?)
 
@@ -320,6 +346,9 @@ class YtMusic(val api: InnerTube) {
             RegexOption.IGNORE_CASE,
         )
         private val FEAT = Regex("""\s*[(\[]?\s*(ft\.?|feat\.?|featuring)\s+[^)\]]*[)\]]?""", RegexOption.IGNORE_CASE)
+        /** video koji je samo slika (zvuk pjesme uz naslovnicu) */
+        private val STILL_VIDEO = Regex("""\b(audio|visuali[sz]er|cover art|static)\b""", RegexOption.IGNORE_CASE)
+        private val LYRIC_VIDEO = Regex("""\b(lyrics?|tekst)\b""", RegexOption.IGNORE_CASE)
 
         fun splitArtistTitle(title: String): Pair<String, String?> {
             val clean = NOISE.replace(title, "").trim()

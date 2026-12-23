@@ -60,6 +60,8 @@ android {
     }
     // zajednički kod s aplikacijom za tablet (protokol, karaoke tekst)
     sourceSets.getByName("main").java.srcDir(rootProject.file("shared/src"))
+    // u JVM testovima android.util.Log i sl. ne rade ništa (umjesto iznimke)
+    testOptions.unitTests.isReturnDefaultValues = true
 }
 
 dependencies {

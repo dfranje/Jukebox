@@ -67,7 +67,27 @@ data class RemoteState(
     val lyricsKey: String? = null,
     /** Pomak teksta u ms (+ = tekst kasni). */
     val offsetMs: Int = 0,
+    /** Isječci spota pjesme koja svira (pozadina na tabletu); null = još nisu pronađeni ili spota nema. */
+    val clips: RemoteClips? = null,
 )
+
+/**
+ * Najzanimljiviji dijelovi spota (YouTube "Most replayed", bez dijelova bez glazbe).
+ * Tablet ih redom pušta utišane kao pozadinu.
+ */
+@Serializable
+data class RemoteClips(
+    /** [RemoteState.videoId] pjesme za koju vrijede */
+    val key: String,
+    /** spot iz kojeg su isječci (box često svira "Pjesmu", a ne sam spot) */
+    val videoId: String,
+    /** redom kako idu u spotu; prazno = tablet ih sam rasporedi po spotu */
+    val segments: List<ClipSegment> = emptyList(),
+)
+
+/** Sekunde od početka spota. */
+@Serializable
+data class ClipSegment(val start: Double, val end: Double)
 
 @Serializable
 data class LyricLine(val ms: Long, val text: String)

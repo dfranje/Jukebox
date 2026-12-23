@@ -8,6 +8,7 @@ import coil.memory.MemoryCache
 import hr.thestala.jukebox.core.lyrics.LyricsRepo
 import hr.thestala.jukebox.core.radio.RadioBrowser
 import hr.thestala.jukebox.core.yt.InnerTube
+import hr.thestala.jukebox.core.yt.VideoClips
 import hr.thestala.jukebox.core.yt.YtMusic
 import hr.thestala.jukebox.data.Repo
 import hr.thestala.jukebox.data.Store
@@ -70,7 +71,7 @@ class AppContainer(app: Application) {
     val lyrics = LyricsRepo(http, yt)
     val lyricsSvc = LyricsService(appScope, player, lyrics, store)
     /** Tablet (Jukebox Ekran) na istoj mreži prikazuje što svira. */
-    val display = DisplayServer(app, appScope, player, lyricsSvc, store).also { it.bind() }
+    val display = DisplayServer(app, appScope, player, lyricsSvc, store, VideoClips(yt, http)).also { it.bind() }
 
     /**
      * Nove verzije s GitHuba. Instaliraju se same tek kad glazba ne svira barem

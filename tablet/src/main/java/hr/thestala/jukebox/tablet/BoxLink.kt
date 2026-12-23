@@ -6,6 +6,7 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.mutableStateOf
 import hr.thestala.jukebox.shared.Remote
 import hr.thestala.jukebox.shared.RemoteLyrics
 import hr.thestala.jukebox.shared.RemoteState
@@ -74,6 +75,16 @@ class BoxLink(private val ctx: Context, private val scope: CoroutineScope) {
         }
 
     private val lastHost: String get() = prefs.getString("last_host", "") ?: ""
+
+    private val clipBg = mutableStateOf(prefs.getBoolean("clip_background", true))
+
+    /** Pozadina ekrana "Sada svira": isječci spota (true) ili zamućena naslovnica. */
+    var clipBackground: Boolean
+        get() = clipBg.value
+        set(v) {
+            clipBg.value = v
+            prefs.edit().putBoolean("clip_background", v).apply()
+        }
 
     fun start() {
         if (running) return

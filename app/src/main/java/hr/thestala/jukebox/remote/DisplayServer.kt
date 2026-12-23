@@ -4,10 +4,13 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
+import hr.thestala.jukebox.core.yt.VideoClips
 import hr.thestala.jukebox.data.Store
 import hr.thestala.jukebox.player.LyricsService
 import hr.thestala.jukebox.player.PlaybackManager
+import hr.thestala.jukebox.shared.ClipSegment
 import hr.thestala.jukebox.shared.Remote
+import hr.thestala.jukebox.shared.RemoteClips
 import hr.thestala.jukebox.shared.RemoteLyrics
 import hr.thestala.jukebox.shared.RemoteState
 import hr.thestala.jukebox.shared.RemoteTrack
@@ -48,6 +51,8 @@ class DisplayServer(
     private val player: PlaybackManager,
     private val lyricsSvc: LyricsService,
     private val store: Store,
+    /** isječci spota za pozadinu na tabletu */
+    private val videoClips: VideoClips,
 ) {
     private val clients = CopyOnWriteArrayList<Client>()
     private val _clientCount = MutableStateFlow(0)
@@ -61,6 +66,10 @@ class DisplayServer(
     @Volatile private var lastLyricsJson: String? = null
     private var server: ServerSocket? = null
     private var pushJob: Job? = null
+    private var clipsJob: Job? = null
+    /** pjesma za koju se traže / su nađeni isječci spota */
+    @Volatile private var clipsFor: String? = null
+    @Volatile private var clips: RemoteClips? = null
     private var nsdListener: NsdManager.RegistrationListener? = null
 
     fun bind() {
@@ -123,6 +132,7 @@ class DisplayServer(
                     broadcast(j)
                 }
             }
+            updateClips()
             val st = buildState()
             // usporedba bez pozicije: promjena se šalje odmah, inače jednom u sekundi
             val key = Remote.json.encodeToString(RemoteState.serializer(), st.copy(position = 0.0))
@@ -135,6 +145,22 @@ class DisplayServer(
                 broadcast(j)
             }
             delay(200)
+        }
+    }
+
+    /** Kad je spojen tablet i promijeni se pjesma: potraži isječke njezina spota (u pozadini). */
+    private fun updateClips() {
+        val s = player.state.value
+        val track = s.current?.track?.takeIf { s.source == PlaybackManager.Source.YOUTUBE }
+        if (track == null || clients.isEmpty() || track.videoId == clipsFor) return
+        clipsFor = track.videoId
+        clipsJob?.cancel()
+        clipsJob = scope.launch {
+            val c = runCatching { videoClips.forTrack(track) }.getOrNull()
+            // spot nije pronađen: tablet ostaje na zamućenoj naslovnici (ponovno se traži kad pjesma opet zasvira)
+            if (clipsFor == track.videoId) {
+                clips = c?.let { RemoteClips(track.videoId, it.videoId, it.segments.map { (a, b) -> ClipSegment(a, b) }) }
+            }
         }
     }
 
@@ -168,6 +194,7 @@ class DisplayServer(
             lyricsOpen = yt && lyricsSvc.open.value,
             lyricsKey = if (yt) lyr?.key?.takeIf { it == song?.videoId } else null,
             offsetMs = lyricsSvc.offsetMs(s),
+            clips = if (yt) clips?.takeIf { it.key == song?.videoId } else null,
         )
     }
 

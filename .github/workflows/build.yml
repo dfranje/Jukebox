@@ -155,3 +155,11 @@ jobs:
         env:
           JUKEBOX_NET_TESTS: "1"
         run: ./gradlew --no-daemon :app:testReleaseUnitTest --tests 'hr.thestala.jukebox.shared.UpdateTlsTest' --rerun -i | { grep -E "jukebox.*->|UpdateTlsTest|FAILED|BUILD" || true; }
+
+      # Isječci spota za pozadinu na tabletu: pravi podaci s YouTubea (pjesma -> spot ->
+      # "Most replayed" -> isječci) i SponsorBlocka. Samo provjera, izdanje ne ovisi o njoj.
+      - name: Isječci spota (YouTube, SponsorBlock)
+        continue-on-error: true
+        env:
+          JUKEBOX_NET_TESTS: "1"
+        run: ./gradlew --no-daemon :app:testReleaseUnitTest --tests 'hr.thestala.jukebox.core.yt.VideoClipsTest' --rerun -i | { grep -E "isječci|JukeboxClips|VideoClipsTest|FAILED|AssertionError|BUILD" || true; }

@@ -5,6 +5,9 @@ import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -49,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
@@ -274,7 +278,12 @@ private fun Screen(ui: BoxLink.Ui, link: BoxLink, updater: Updater, home: Tablet
         when {
             st == null || stale -> ConnectScreen(ui, link, openSettings)
             showLyrics && st.source == "youtube" -> LyricsScreen(ui, st, pos, { uiNow }, landscape, videoProvider) { tabletChoice = false }
-            st.source == "youtube" -> NowPlaying(st, ui, pos, landscape, openSettings, hasLyrics) { tabletChoice = true }
+            st.source == "youtube" -> NowPlaying(
+                st, ui, pos, landscape, openSettings, hasLyrics,
+                // pozadina od isječaka spota (u postavkama se može vratiti naslovnica)
+                clipVideo = if (link.clipBackground) videoProvider else null,
+                uiNow = { uiNow },
+            ) { tabletChoice = true }
             st.source == "radio" -> RadioScreen(st, ui, landscape, openSettings)
             else -> IdleScreen(st, ui, landscape, openSettings)
         }
@@ -404,6 +413,57 @@ private fun Backdrop(url: String?) {
             ),
         )
     }
+}
+
+/**
+ * Pozadina od isječaka spota: utišani YouTube player preko cijelog ekrana, zatamnjen.
+ * Isječke (najgledanije dijelove spota) pronađe box. Dok se isječak ne vidi (traži se,
+ * skače na sljedeći, glazba je pauzirana) vidi se zamućena naslovnica.
+ */
+@Composable
+private fun ClipBackdrop(video: TabletVideo, thumbnail: String?, uiNow: () -> BoxLink.Ui) {
+    val shown by animateFloatAsState(
+        if (video.clipVisible) 1f else 0f,
+        tween(if (video.clipVisible) 700 else 400),
+        label = "isjecak",
+    )
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
+        // 16:9 preko cijelog ekrana (rubovi spota se odrežu)
+        val w = maxOf(maxWidth, maxHeight * (16f / 9f))
+        val h = maxOf(maxHeight, w * (9f / 16f))
+        AndroidView(factory = { video.detach() }, modifier = Modifier.align(Alignment.Center).requiredSize(w, h))
+        // zatamnjenje, da naslov i tekst ostanu čitljivi
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0x990B0A17), Color(0xB30B0A17), Color(0xEB0B0A17))),
+            ),
+        )
+        // dodiri ne idu u YouTube player
+        Box(
+            Modifier.fillMaxSize().clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
+        )
+        if (shown < 1f) {
+            Box(Modifier.fillMaxSize().alpha(1f - shown).background(C.Bg)) { Backdrop(thumbnail) }
+        }
+    }
+    LaunchedEffect(video) {
+        while (true) {
+            val u = uiNow()
+            val s = u.state
+            val c = s?.clips?.takeIf { it.key == s.videoId && s.source == "youtube" }
+            video.clips(
+                c?.videoId,
+                c?.segments?.map { it.start to it.end } ?: emptyList(),
+                s?.playing == true && u.status == BoxLink.Status.CONNECTED,
+            )
+            delay(200)
+        }
+    }
+    DisposableEffect(video) { onDispose { video.stop() } }
 }
 
 @Composable
@@ -567,10 +627,17 @@ private fun NowPlaying(
     landscape: Boolean,
     onSettings: () -> Unit,
     hasLyrics: Boolean,
+    clipVideo: (() -> TabletVideo)?,
+    uiNow: () -> BoxLink.Ui,
     onLyrics: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        Backdrop(st.thumbnail)
+        if (clipVideo != null) {
+            val video = remember { clipVideo() }
+            ClipBackdrop(video, st.thumbnail, uiNow)
+        } else {
+            Backdrop(st.thumbnail)
+        }
         Column(Modifier.fillMaxSize()) {
             TopBar(ui)
             if (landscape) {
@@ -882,6 +949,20 @@ private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, home
                 }
 
                 Spacer(Modifier.height(12.dp))
+                Label("POZADINA")
+                Spacer(Modifier.height(6.dp))
+                T(
+                    if (link.clipBackground) "Dok svira pjesma, iza naslova se bez zvuka vrte najgledaniji dijelovi njezina spota."
+                    else "Iza naslova je zamućena naslovnica pjesme.",
+                    14.sp, color = C.Text2, lineHeight = 20.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.clip(RoundedCornerShape(50)).background(C.Soft).padding(3.dp)) {
+                    Seg("Isječci spota", Icons.Rounded.Movie, link.clipBackground, true) { link.clipBackground = true }
+                    Seg("Naslovnica", Icons.Rounded.Image, !link.clipBackground, true) { link.clipBackground = false }
+                }
+
+                Spacer(Modifier.height(20.dp))
                 Label("NADOGRADNJA")
                 Spacer(Modifier.height(6.dp))
                 T(

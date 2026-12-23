@@ -230,6 +230,26 @@ boxu, prikaže se samo na tabletu. Na tabletu se umjesto teksta može gledati i
 pojačala. Svi gumbi tableta su u donjoj traci: **Tekst / Video** bira prikaz,
 **Zatvori** vraća na prikaz pjesme, a zupčanik dolje desno otvara postavke.
 
+**Pozadina od isječaka spota.** Dok svira pjesma, iza naslova se bez zvuka
+vrte najzanimljiviji dijelovi njezina spota (po 8 sekundi, redom kako idu u
+spotu), zatamnjeni da se naslov dobro čita. Isječke pronađe box:
+
+- Box obično svira **Pjesmu** (samo zvuk i naslovnica). YouTube Music zna koji
+  je spot iste snimke. Ako ga ne zna, box ga potraži po naslovu i izvođaču
+  (spot ima prednost pred lyric videom, a „Official Audio” se ne uzima).
+- Najgledaniji dijelovi su iz YouTubeova grafa **Most replayed** iznad trake
+  napretka. Taj graf ima video s barem pedesetak tisuća pregleda. Početak i
+  kraj spota se ne uzimaju.
+- Dijelovi spota bez glazbe (uvod, odjavna špica, glumljeni razgovor)
+  preskaču se prema [SponsorBlocku](https://sponsor.ajay.app), ako su ondje
+  označeni.
+- Ako grafa nema, isječci se rasporede ravnomjerno po spotu. Ako spota nema
+  ili ga YouTube ne da ugraditi, ostaje zamućena naslovnica.
+
+Spot se pušta preko službenog YouTube playera, kao i sve ostalo, a tablet za
+to troši Wi-Fi. Na naslovnicu se vraća u postavkama (zupčanik) →
+**Pozadina → Naslovnica**.
+
 1. Na tabletu preuzmi `jukebox-tablet.apk`
    ([preuzmi](https://github.com/dfranje/Jukebox/releases/download/jukebox-latest/jukebox-tablet.apk))
    i instaliraj ga (Android 5.0 ili noviji).
