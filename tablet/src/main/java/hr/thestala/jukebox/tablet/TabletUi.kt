@@ -7,7 +7,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -222,7 +221,14 @@ private fun T(
 // ---------------------------------------------------------------- korijen
 
 @Composable
-fun TabletApp(link: BoxLink, updater: Updater, home: TabletHome, videoProvider: () -> TabletVideo) {
+fun TabletApp(
+    link: BoxLink,
+    updater: Updater,
+    home: TabletHome,
+    videoProvider: () -> TabletVideo,
+    /** player ako je već stvoren (za stanje u postavkama; ne stvara ga) */
+    existingVideo: () -> TabletVideo? = { null },
+) {
     val ui by link.ui.collectAsState()
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -242,7 +248,7 @@ fun TabletApp(link: BoxLink, updater: Updater, home: TabletHome, videoProvider: 
                 val landscape = wPx >= hPx
                 val d = if (landscape) minOf(wPx / 1000f, hPx / 600f) else minOf(wPx / 600f, hPx / 1000f)
                 CompositionLocalProvider(LocalDensity provides Density(d.coerceAtLeast(0.4f), 1f)) {
-                    Screen(ui, link, updater, home, videoProvider, landscape)
+                    Screen(ui, link, updater, home, videoProvider, existingVideo, landscape)
                 }
             }
         }
@@ -250,7 +256,15 @@ fun TabletApp(link: BoxLink, updater: Updater, home: TabletHome, videoProvider: 
 }
 
 @Composable
-private fun Screen(ui: BoxLink.Ui, link: BoxLink, updater: Updater, home: TabletHome, videoProvider: () -> TabletVideo, landscape: Boolean) {
+private fun Screen(
+    ui: BoxLink.Ui,
+    link: BoxLink,
+    updater: Updater,
+    home: TabletHome,
+    videoProvider: () -> TabletVideo,
+    existingVideo: () -> TabletVideo?,
+    landscape: Boolean,
+) {
     var showSettings by remember { mutableStateOf(false) }
     var showApps by remember { mutableStateOf(false) }
     // tipka Home (Jukebox Ekran je početni zaslon): natrag na glavni ekran
@@ -319,7 +333,7 @@ private fun Screen(ui: BoxLink.Ui, link: BoxLink, updater: Updater, home: Tablet
         }
     }
     if (showApps) AppsScreen(home, landscape) { showApps = false }
-    if (showSettings) SettingsDialog(link, ui, updater, home, onApps = { showApps = true }) { showSettings = false }
+    if (showSettings) SettingsDialog(link, ui, updater, home, existingVideo(), onApps = { showApps = true }) { showSettings = false }
 }
 
 // ---------------------------------------------------------------- zajednički dijelovi
@@ -427,15 +441,13 @@ private fun ClipBackdrop(video: TabletVideo, thumbnail: String?, uiNow: () -> Bo
         tween(if (video.clipVisible) 700 else 400),
         label = "isjecak",
     )
-    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
-        // 16:9 preko cijelog ekrana (rubovi spota se odrežu)
-        val w = maxOf(maxWidth, maxHeight * (16f / 9f))
-        val h = maxOf(maxHeight, w * (9f / 16f))
-        AndroidView(factory = { video.detach() }, modifier = Modifier.align(Alignment.Center).requiredSize(w, h))
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // WebView je veličine ekrana; spot preko cijelog ekrana složi stranica playera (tpCover)
+        AndroidView(factory = { video.detach() }, modifier = Modifier.fillMaxSize())
         // zatamnjenje, da naslov i tekst ostanu čitljivi
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0x990B0A17), Color(0xB30B0A17), Color(0xEB0B0A17))),
+                Brush.verticalGradient(listOf(Color(0x660B0A17), Color(0x8C0B0A17), Color(0xD90B0A17))),
             ),
         )
         // dodiri ne idu u YouTube player
@@ -890,7 +902,15 @@ private fun NoLyrics(st: RemoteState) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, home: TabletHome, onApps: () -> Unit, onClose: () -> Unit) {
+private fun SettingsDialog(
+    link: BoxLink,
+    ui: BoxLink.Ui,
+    updater: Updater,
+    home: TabletHome,
+    video: TabletVideo?,
+    onApps: () -> Unit,
+    onClose: () -> Unit,
+) {
     var text by remember { mutableStateOf(link.sessionHost ?: link.manualHost) }
     val up by updater.status.collectAsState()
     val needsPermission = remember(up.phase, home.tick) { updater.needsInstallPermission() }
@@ -960,6 +980,20 @@ private fun SettingsDialog(link: BoxLink, ui: BoxLink.Ui, updater: Updater, home
                 Row(Modifier.clip(RoundedCornerShape(50)).background(C.Soft).padding(3.dp)) {
                     Seg("Isječci spota", Icons.Rounded.Movie, link.clipBackground, true) { link.clipBackground = true }
                     Seg("Naslovnica", Icons.Rounded.Image, !link.clipBackground, true) { link.clipBackground = false }
+                }
+                if (link.clipBackground) {
+                    // što box šalje i što player radi: kad pozadina ne radi, ovdje piše zašto
+                    val st = ui.state
+                    val c = st?.clips?.takeIf { it.key == st.videoId }
+                    Spacer(Modifier.height(6.dp))
+                    T(
+                        when {
+                            st?.source != "youtube" -> "Isječci: ništa ne svira s YouTubea."
+                            c == null -> "Isječci: box još nije pronašao spot (ili ga nema, ili je na boxu starija verzija)."
+                            else -> "Isječci: spot ${c.videoId}, ${c.segments.size} isječaka. Player: ${video?.status ?: "nije pokrenut"}."
+                        },
+                        12.sp, color = C.Text3, lineHeight = 17.sp,
+                    )
                 }
 
                 Spacer(Modifier.height(20.dp))

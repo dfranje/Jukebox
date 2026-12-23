@@ -53,8 +53,17 @@ class TabletVideo(context: Context) {
     private var tickVid: String? = null
     /** trajanje videa u playeru (s), 0 dok se ne zna */
     private var tickDuration = 0.0
+    /** kad je player zadnji put stvarno odmaknuo (vrijeme raste dok svira) */
+    private var tickAdvancedAt = 0L
+    /** spot preko cijelog ekrana (pozadina) ili cijeli video u okviru (uz tekst) */
+    private var cover = false
 
-    val webView: WebView = WebView(context.applicationContext).apply {
+    /** Što player upravo radi (za postavke: kad pozadina ne radi, tu piše zašto). */
+    var status by mutableStateOf("YouTube player se učitava…")
+        private set
+
+    // kontekst aktivnosti (ne aplikacije): s njim WebView pouzdano prikazuje video
+    val webView: WebView = WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
@@ -96,6 +105,7 @@ class TabletVideo(context: Context) {
      */
     fun sync(videoId: String?, positionSec: Double, playing: Boolean) {
         if (!ready) return
+        setCover(false)
         val now = SystemClock.elapsedRealtime()
         if (videoId == null || !VIDEO_ID.matches(videoId) || videoId == failedVideo) {
             if (loadedVid != null) { js("tpStop()"); loadedVid = null }
@@ -141,6 +151,11 @@ class TabletVideo(context: Context) {
     private var clipIdx = 0
     private var clipSeekAt = 0L
     private var clipHideAt = 0L
+    /** zadnja naredba playeru (učitaj, skoči, kreni): od tada se čeka da vrijeme krene */
+    private var clipKickAt = 0L
+    private var clipStalls = 0
+    /** spot koji nikako ne kreće: ostaje naslovnica, do sljedeće pjesme */
+    private var clipGaveUp: String? = null
 
     /**
      * Pozivati redovito (~5x u sekundi) dok je pozadina na ekranu: redom pušta [segments]
@@ -148,8 +163,10 @@ class TabletVideo(context: Context) {
      */
     fun clips(videoId: String?, segments: List<Pair<Double, Double>>, playing: Boolean) {
         if (!ready) { clipVisible = false; return }
+        setCover(true)
         val now = SystemClock.elapsedRealtime()
-        if (videoId == null || !VIDEO_ID.matches(videoId) || videoId == failedVideo) {
+        if (videoId != clipGaveUp) clipGaveUp = null
+        if (videoId == null || !VIDEO_ID.matches(videoId) || videoId == failedVideo || videoId == clipGaveUp) {
             if (loadedVid != null) { js("tpStop()"); loadedVid = null }
             clipVid = null
             clipVisible = false
@@ -165,6 +182,8 @@ class TabletVideo(context: Context) {
             tickVid = null
             lastLoadAt = now
             clipSeekAt = now
+            clipKickAt = now
+            clipStalls = 0
             js("tpLoad('$videoId',${fmt(segs.firstOrNull()?.first ?: 0.0)},true)")
             return
         }
@@ -172,24 +191,51 @@ class TabletVideo(context: Context) {
             clipSegs = segs
             clipIdx = clipIdx.coerceIn(0, (segs.size - 1).coerceAtLeast(0))
         }
-        if (tickVid != videoId || now - tickAt > 3000) return
         if (!playing) {
             clipVisible = false
-            if (tickState == PLAYING || tickState == BUFFERING) js("tpPause()")
+            clipKickAt = now
+            if (tickVid == videoId && (tickState == PLAYING || tickState == BUFFERING)) js("tpPause()")
             return
         }
-        if (tickState != PLAYING && tickState != BUFFERING && now - lastLoadAt > 1500 && now - clipSeekAt > 1500) js("tpPlay()")
+        val seg = clipSegs.getOrNull(clipIdx)
+        // spot ne kreće (javlja "svira" ili "učitava", ili se ne javlja, a vrijeme ne raste):
+        // učitaj ga ponovno, a nakon tri pokušaja ostavi naslovnicu
+        if (now - maxOf(tickAdvancedAt, clipKickAt) > STALL_MS) {
+            clipVisible = false
+            if (++clipStalls >= 3) {
+                Log.w(TAG, "spot $videoId ne kreće, ostaje naslovnica")
+                clipGaveUp = videoId
+                js("tpStop()")
+                loadedVid = null
+                clipVid = null
+                return
+            }
+            Log.w(TAG, "spot $videoId stoji (stanje $tickState), ponovno učitavanje")
+            lastLoadAt = now
+            clipSeekAt = now
+            clipKickAt = now
+            tickVid = null
+            js("tpLoad('$videoId',${fmt(seg?.first ?: 0.0)},true)")
+            return
+        }
+        if (tickVid != videoId || now - tickAt > 3000) return
+        if (tickState != PLAYING && tickState != BUFFERING && now - lastLoadAt > 1500 && now - clipSeekAt > 1500) {
+            js("tpPlay()")
+        }
         // nakon skoka player još par trenutaka javlja staro mjesto
         if (now - clipSeekAt < SEEK_SETTLE_MS) return
         val t = tickT + if (tickState == PLAYING) (now - tickAt) / 1000.0 else 0.0
-        val seg = clipSegs.getOrNull(clipIdx)
         if (seg == null) {
             // još se ne zna trajanje (nema ni isječaka s boxa): neka spot ide
-            clipVisible = tickState == PLAYING
+            clipVisible = tickState == PLAYING && now - tickAdvancedAt < 1500
             return
         }
         if (tickState != ENDED && t >= seg.first - 2.0 && t < seg.second - FADE_S) {
-            if (tickState == PLAYING) clipVisible = true
+            // pokaži tek kad spot stvarno ide (vrijeme u playeru raste), ne čim player javi "svira"
+            if (tickState == PLAYING && now - tickAdvancedAt < 1500) {
+                clipVisible = true
+                clipStalls = 0
+            }
             return
         }
         // kraj isječka (ili još nije stigao do njega): zatamni pa skoči na sljedeći
@@ -201,10 +247,17 @@ class TabletVideo(context: Context) {
         if (now - clipHideAt < FADE_MS) return
         if (t >= seg.first - 2.0) clipIdx = (clipIdx + 1) % clipSegs.size
         clipSeekAt = now
+        clipKickAt = now
         js("tpSeek(${fmt(clipSegs[clipIdx].first)})")
     }
 
     private fun fmt(v: Double) = "%.2f".format(java.util.Locale.US, v)
+
+    private fun setCover(on: Boolean) {
+        if (cover == on) return
+        cover = on
+        js("tpCover($on)")
+    }
 
     /** Isječci ravnomjerno po spotu (kad box nije poslao najgledanije dijelove). */
     private fun evenClips(duration: Double): List<Pair<Double, Double>> {
@@ -230,23 +283,59 @@ class TabletVideo(context: Context) {
             val vid = o.optString("vid", "").takeIf { it.isNotBlank() && it != "null" }
             main.post {
                 when (type) {
-                    "ready" -> { ready = true; loadedVid = null }
+                    "ready" -> {
+                        ready = true
+                        loadedVid = null
+                        status = "player je spreman"
+                        // stranica se mogla ponovno učitati: vrati način prikaza
+                        webView.evaluateJavascript("tpCover($cover)", null)
+                    }
                     "tick" -> {
-                        tickT = o.optDouble("t", 0.0)
-                        tickState = o.optInt("s", -1)
-                        tickAt = SystemClock.elapsedRealtime()
-                        tickVid = vid ?: loadedVid
+                        val now = SystemClock.elapsedRealtime()
+                        val t = o.optDouble("t", 0.0).takeIf { !it.isNaN() } ?: 0.0
+                        val st = o.optInt("s", -1)
+                        val v = vid ?: loadedVid
+                        if (st == PLAYING && v == tickVid && t > tickT + 0.15) tickAdvancedAt = now
+                        tickT = t
+                        tickState = st
+                        tickAt = now
+                        tickVid = v
                         tickDuration = o.optDouble("d", 0.0).takeIf { !it.isNaN() } ?: 0.0
+                        status = clipGaveUp?.let { "spot $it ne kreće ni nakon 3 pokušaja, ostaje naslovnica" }
+                            ?: describe(v, st, t)
                     }
                     "error" -> onError(o.optInt("code", -1), vid ?: loadedVid)
-                    "apierror" -> main.postDelayed({ load() }, 10_000)
+                    "apierror" -> {
+                        status = "YouTube player se ne može učitati (nema veze s youtube.com?)"
+                        main.postDelayed({ load() }, 10_000)
+                    }
                 }
             }
         }
     }
 
+    private fun describe(vid: String?, state: Int, t: Double): String {
+        if (vid == null || loadedVid == null) return "player je spreman, ništa ne pušta"
+        val what = when (state) {
+            PLAYING -> if (SystemClock.elapsedRealtime() - tickAdvancedAt < 1500) "svira" else "svira, ali vrijeme stoji"
+            BUFFERING -> "učitava"
+            2 -> "pauza"
+            ENDED -> "kraj videa"
+            5 -> "čeka"
+            else -> "nije krenuo"
+        }
+        return "video $vid · $what · ${t.toInt()} s"
+    }
+
     private fun onError(code: Int, vid: String?) {
         Log.w(TAG, "greška playera $code za $vid")
+        status = "video $vid · greška $code: " + when (code) {
+            101, 150 -> "vlasnik ne dopušta prikaz izvan YouTubea"
+            100 -> "video ne postoji ili je privatan"
+            152, 153 -> "YouTube ne prihvaća ugradnju, mijenjam adresu"
+            5 -> "preglednik ne može pustiti video"
+            else -> "video se ne može pustiti"
+        }
         if ((code == 152 || code == 153) && identityErrors < origins.size * 2) {
             // YouTube ne prihvaća "origin" -> probaj sljedeći
             identityErrors++
@@ -270,6 +359,8 @@ class TabletVideo(context: Context) {
         /** toliko traje zatamnjenje prije skoka (Compose pretapanje je malo kraće) */
         private const val FADE_MS = 500L
         private const val SEEK_SETTLE_MS = 1300L
+        /** toliko spot smije stajati prije ponovnog učitavanja (sporiji Wi-Fi) */
+        private const val STALL_MS = 12_000L
         private val VIDEO_ID = Regex("^[A-Za-z0-9_-]{6,20}$")
     }
 }

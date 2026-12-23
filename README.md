@@ -245,6 +245,10 @@ spotu), zatamnjeni da se naslov dobro čita. Isječke pronađe box:
   označeni.
 - Ako grafa nema, isječci se rasporede ravnomjerno po spotu. Ako spota nema
   ili ga YouTube ne da ugraditi, ostaje zamućena naslovnica.
+- Naslovnica nestane tek kad spot stvarno ide. Ako stoji, tablet ga učita
+  ponovno; nakon tri pokušaja do kraja pjesme ostaje naslovnica.
+- Ispod izbora **Pozadina** u postavkama piše koji je spot box našao i što
+  player na tabletu upravo radi (svira, učitava, greška i zašto).
 
 Spot se pušta preko službenog YouTube playera, kao i sve ostalo, a tablet za
 to troši Wi-Fi. Na naslovnicu se vraća u postavkama (zupčanik) →

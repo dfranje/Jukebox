@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
             canAutoInstall = { resumed },
         ).also { it.start() }
 
-        setContent { TabletApp(link, updater, home, videoProvider = { video }) }
+        setContent { TabletApp(link, updater, home, videoProvider = { video }, existingVideo = { videoOrNull }) }
     }
 
     override fun onNewIntent(intent: Intent) {
