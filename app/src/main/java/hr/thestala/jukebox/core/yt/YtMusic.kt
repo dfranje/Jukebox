@@ -383,7 +383,14 @@ class YtMusic(val api: InnerTube) {
         fun matches(original: Track, cand: Track, strictLive: Boolean = true): Boolean {
             val (oTitle, oArtistFromTitle) = splitArtistTitle(original.title)
             val ot = normTitle(oTitle)
-            val ct = normTitle(splitArtistTitle(cand.title).first)
+            var ct = normTitle(splitArtistTitle(cand.title).first)
+            // "IZVOĐAČ PJESMA" bez crtice (npr. "HLADNO PIVO Ezoterija")
+            for (a in original.artists.map { norm(it.name) } + listOfNotNull(oArtistFromTitle?.let(::norm))) {
+                if (a.isNotEmpty() && ct.startsWith("$a ") && !ot.startsWith("$a ")) {
+                    ct = ct.removePrefix("$a ").trim()
+                    break
+                }
+            }
             if (ot.isEmpty() || ct.isEmpty()) return false
             val titleOk = ot == ct || (ot.length >= 4 && (ct.startsWith(ot) || ot.startsWith(ct)))
             if (!titleOk) return false

@@ -59,6 +59,20 @@ class VideoClipsTest {
     }
 
     @Test
+    fun musicVideoTitlesFromLabelChannelsMatch() {
+        val song = hr.thestala.jukebox.core.model.Track(
+            "s1", "Ezoterija", listOf(hr.thestala.jukebox.core.model.ArtistRef("Hladno Pivo", null)), kind = TrackKind.SONG,
+        )
+        fun video(title: String, artist: String) = hr.thestala.jukebox.core.model.Track(
+            "v", title, listOf(hr.thestala.jukebox.core.model.ArtistRef(artist, null)), kind = TrackKind.VIDEO,
+        )
+        assertTrue(YtMusic.matches(song, video("HLADNO PIVO Ezoterija", "Hladno Pivo")))
+        assertTrue(YtMusic.matches(song, video("HLADNO PIVO - Ezoterija (official video)", "MENART")))
+        assertFalse(YtMusic.matches(song, video("Hladno Pivo - Princeza", "ramonathemuffin")))
+        assertFalse(YtMusic.matches(song, video("Ezoterija", "Netko Drugi")))
+    }
+
+    @Test
     fun parsesHeatmapAndSponsorBlock() {
         val next = Json.parseToJsonElement(
             """{"frameworkUpdates":{"entityBatchUpdate":{"mutations":[
