@@ -182,7 +182,7 @@ class InnerTube(
             })
             put("videoId", videoId)
         }.toString()
-        var lastError: Exception? = null
+        val errors = mutableListOf<String>()
         for (attempt in webHosts.indices) {
             val host = webHosts[(webHostIndex + attempt) % webHosts.size]
             try {
@@ -200,15 +200,15 @@ class InnerTube(
                     .build()
                 http.newCall(req).execute().use { resp ->
                     val text = resp.body?.string().orEmpty()
-                    if (!resp.isSuccessful) throw IOException("YouTube next HTTP ${resp.code}")
+                    if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} ${text.take(120).replace(Regex("\\s+"), " ")}")
                     webHostIndex = (webHostIndex + attempt) % webHosts.size
                     return@withContext json.parseToJsonElement(text)
                 }
             } catch (e: Exception) {
-                lastError = e
+                errors += "${host.substringAfter("//").substringBefore('/')}: ${e.javaClass.simpleName} ${e.message}"
             }
         }
-        throw lastError ?: IOException("YouTube next nedostupan")
+        throw IOException("YouTube next nije uspio (" + errors.joinToString("; ") + ")")
     }
 
     companion object {

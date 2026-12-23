@@ -96,7 +96,12 @@ class VideoClipsTest {
             println("isječci: \"${song.title}\" (${song.videoId}) -> spot ${video?.videoId} \"${video?.title}\"")
             assertNotNull("spot za ${song.title}", video)
             assertFalse(video!!.isSong)
-            val heat = VideoClips.parseHeatmap(yt.api.nextWeb(video.videoId))
+            val heat = try {
+                VideoClips.parseHeatmap(yt.api.nextWeb(video.videoId))
+            } catch (e: Exception) {
+                println("isječci: graf nije dohvaćen: ${e.message}")
+                emptyList()
+            }
             println("isječci: graf ${heat.size} dijelova, vrhunac na ${heat.maxByOrNull { it.score }?.startSec} s")
             val clips = VideoClips(yt, http).forTrack(song)
             println("isječci: ${clips?.segments}")

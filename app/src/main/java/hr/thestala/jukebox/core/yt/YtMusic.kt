@@ -254,10 +254,18 @@ class YtMusic(val api: InnerTube) {
 
     /**
      * Spot iste snimke (za isječke na tabletu). Box obično svira "Pjesmu" (samo zvuk i
-     * naslovnica), a YouTube Music zna njezin spot ("counterpart"); ako ga ne zna, traži se video.
+     * naslovnica). Redom: video s "Official video" u naslovu iz pretrage, pa spot koji
+     * YouTube Music veže uz pjesmu ("counterpart", ponekad TV nastup ili kompilacija),
+     * pa ostali pronađeni videi (lyric video zadnji, "Official Audio" nikad).
      */
     suspend fun musicVideo(track: Track): Track? {
         if (track.kind == TrackKind.VIDEO) return track
+        val (title, artistFromTitle) = splitArtistTitle(track.title)
+        val artist = track.artists.firstOrNull()?.name ?: artistFromTitle ?: ""
+        val found = searchVideos("$title $artist".trim())
+            .filter { it.kind == TrackKind.VIDEO && matches(track, it) && !STILL_VIDEO.containsMatchIn(it.title) }
+        found.firstOrNull { OFFICIAL_VIDEO.containsMatchIn(it.title) }?.let { return it }
+
         val entries = runCatching { YtParser.parseNext(api.next(track.videoId)) }.getOrDefault(emptyList())
         val mine = entries.firstOrNull { it.primary.videoId == track.videoId || it.counterpart?.videoId == track.videoId }
         if (mine != null) {
@@ -270,12 +278,7 @@ class YtMusic(val api: InnerTube) {
                 p.kind == TrackKind.VIDEO && p.videoId != track.videoId -> return p
             }
         }
-        val (title, artistFromTitle) = splitArtistTitle(track.title)
-        val artist = track.artists.firstOrNull()?.name ?: artistFromTitle ?: ""
-        val found = searchVideos("$title $artist".trim()).filter { it.kind == TrackKind.VIDEO && matches(track, it) }
-        // "(Official Audio)" i sl. su samo slika: spot (ili barem lyric video) ima prednost
-        return found.firstOrNull { !STILL_VIDEO.containsMatchIn(it.title) && !LYRIC_VIDEO.containsMatchIn(it.title) }
-            ?: found.firstOrNull { !STILL_VIDEO.containsMatchIn(it.title) }
+        return found.firstOrNull { !LYRIC_VIDEO.containsMatchIn(it.title) } ?: found.firstOrNull()
     }
 
     /** Jedna stranica radija: pjesme (već s verzijom "Pjesma" gdje postoji) i token za sljedeću stranicu. */
@@ -349,6 +352,7 @@ class YtMusic(val api: InnerTube) {
         /** video koji je samo slika (zvuk pjesme uz naslovnicu) */
         private val STILL_VIDEO = Regex("""\b(audio|visuali[sz]er|cover art|static)\b""", RegexOption.IGNORE_CASE)
         private val LYRIC_VIDEO = Regex("""\b(lyrics?|tekst)\b""", RegexOption.IGNORE_CASE)
+        private val OFFICIAL_VIDEO = Regex("""\b(official\s+(music\s+)?video|video\s*spot|videospot|spot)\b""", RegexOption.IGNORE_CASE)
 
         fun splitArtistTitle(title: String): Pair<String, String?> {
             val clean = NOISE.replace(title, "").trim()
